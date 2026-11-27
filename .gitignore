@@ -8,3 +8,6 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Public data downloads (large, re-downloadable from data.go.kr)
+data/
