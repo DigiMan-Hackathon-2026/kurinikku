@@ -16,7 +16,7 @@ PERSON_UNIT = "名"
 
 SOURCE_OPENED = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
 SOURCE_SPECIALISTS = "健康保険審査評価院（HIRA）診療科目情報"  # 심평원 진료과목정보
-SOURCE_REGISTERED = "保健福祉部 外国人患者誘致機関現況"  # 보건복지부 유치기관 현황
+SOURCE_REGISTERED = "韓国保健産業振興院 外国人患者誘致機関現況"  # 한국보건산업진흥원 외국인환자 유치기관 현황
 
 UNCONFIRMED = [
     "施術の品質",  # 시술 품질
