@@ -41,4 +41,5 @@ class ClinicResult(BaseModel):
     status: ClinicStatus
     clinic: ClinicRecord | None = None
     candidates: list[Candidate] = []
+    question: str | None = None  # 후보 상태에서 버튼 위에 보이는 질문
     card: ClinicCard | None = None
