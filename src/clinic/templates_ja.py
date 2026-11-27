@@ -11,8 +11,11 @@ FACT_REGISTERED = "外国人患者誘致機関の登録"  # 유치기관 등록
 REGISTERED_YES = "登録リストに掲載されています（日本語での対応可否とは別です）"  # 유치기관 목록에 등록되어 있음 (일본어 응대 여부와는 별개)
 REGISTERED_UNKNOWN = "リストで確認できませんでした"  # 목록에서 확인하지 못했습니다
 OPENED_ON = "開設日"  # 개설일
+FACT_SPECIALISTS = "専門医の数"  # 전문의 수
+PERSON_UNIT = "名"
 
 SOURCE_OPENED = "健康保険審査評価院（HIRA）医療機関開設現況"  # 심평원 요양기관 개설현황
+SOURCE_SPECIALISTS = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
 SOURCE_REGISTERED = "保健福祉部 外国人患者誘致機関現況"  # 보건복지부 유치기관 현황
 
 UNCONFIRMED = [
