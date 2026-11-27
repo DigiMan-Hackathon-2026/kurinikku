@@ -36,3 +36,27 @@ def test_from_env_requires_key_and_model(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "m")
     with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
         GeminiAdReader.from_env()
+
+
+def test_openai_compat_reader_sends_image_and_parses_fenced_json():
+    from clinic.reader import OpenAICompatAdReader
+
+    sent = {}
+
+    def post(url, headers, body, timeout):
+        sent.update(url=url, auth=headers["Authorization"], body=body)
+        return {"choices": [{"message": {"content": '```json\n{"clinic_name": "PLAN;S CLINIC", "region_hint": "明洞"}\n```'}}]}
+
+    r = OpenAICompatAdReader("k", "vendor/model", post=post).read(b"img", "image/png")
+    assert r.clinic_name == "PLAN;S CLINIC" and r.region_hint == "明洞"
+    assert sent["url"].endswith("/chat/completions") and sent["auth"] == "Bearer k"
+    assert sent["body"]["messages"][0]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_openai_compat_from_env_requires_key_and_model(monkeypatch):
+    from clinic.reader import OpenAICompatAdReader
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_MODEL", "m")
+    with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
+        OpenAICompatAdReader.from_env()
