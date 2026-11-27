@@ -4,10 +4,11 @@ from datetime import date
 
 from clinic import templates_ja as ja
 from clinic._ml_contract import ClinicRecord, MatchCandidate
-from clinic.ad_field import PLASTIC_SURGERY
 from clinic.contracts import Candidate, ClinicCard, Fact
 
 LABEL_MAX = 20  # LINE Quick Reply 라벨 길이 제한
+# 클리닉 범위가 이 두 과로 정해지므로 항상 먼저, 0명도 보여 준다. 시술이 두 과에 겹쳐 광고로 한쪽을 고르지 않는다.
+FOCUS = ("피부과", "성형외과")
 
 
 def dept_ja(dept: str) -> str:
@@ -23,15 +24,13 @@ def opening_period(opened_on: date, today: date) -> str:
     return ja.OPENED_YEARS.format(n=months // 12 + 1)
 
 
-def specialists_value(specialists: dict[str, int], field: str | None) -> str | None:
-    """광고 분야는 0명이어도 먼저, 나머지는 전문의가 있는 과목만. 과목 정보가 없으면 None."""
+def specialists_value(specialists: dict[str, int]) -> str | None:
+    """피부과·성형외과는 0명이어도 먼저, 나머지는 전문의가 있는 과목만. 과목 정보가 없으면 None."""
     if not specialists:
         return None
-    parts = []
-    if field:
-        parts.append(ja.FIELD_SPECIALIST.format(dept=dept_ja(field), n=specialists.get(field, 0)))
-    parts += [f"{dept_ja(d)} {n}{ja.PERSON_UNIT}" for d, n in specialists.items() if n > 0 and d != field]
-    return "、".join(parts) or None
+    parts = [ja.FIELD_SPECIALIST.format(dept=dept_ja(d), n=specialists.get(d, 0)) for d in FOCUS]
+    parts += [f"{dept_ja(d)} {n}{ja.PERSON_UNIT}" for d, n in specialists.items() if n > 0 and d not in FOCUS]
+    return "、".join(parts)
 
 
 def surgery_value(r: ClinicRecord) -> str | None:
@@ -43,7 +42,7 @@ def surgery_value(r: ClinicRecord) -> str | None:
     return "、".join(parts)
 
 
-def confirmed_card(r: ClinicRecord, ad_name: str | None = None, field: str | None = None, today: date | None = None) -> ClinicCard:
+def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | None = None) -> ClinicCard:
     official = f"{ja.OFFICIAL_LABEL}：{r.name}（{r.address}）"
     name_value = f"{ja.AD_LABEL}：{ad_name} → {official}" if ad_name else official
     facts = [Fact(label=ja.FACT_NAME, value=name_value, source=ja.SOURCE_NAME)]
@@ -53,13 +52,13 @@ def confirmed_card(r: ClinicRecord, ad_name: str | None = None, field: str | Non
         opened += f"（{opening_period(r.opened_on, today or date.today())}・{r.opened_on:%Y-%m-%d}）"
     facts.append(Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_OPENED))
 
-    if value := specialists_value(r.specialists, field):
+    if value := specialists_value(r.specialists):
         facts.append(Fact(label=ja.FACT_SPECIALISTS, value=value, source=ja.SOURCE_SPECIALISTS))
 
     registered = ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN
     facts.append(Fact(label=ja.FACT_REGISTERED, value=registered, source=ja.SOURCE_REGISTERED))
 
-    if field == PLASTIC_SURGERY and (value := surgery_value(r)):
+    if "성형외과" in r.departments and (value := surgery_value(r)):
         facts.append(Fact(label=ja.FACT_SURGERY, value=value, source=ja.SOURCE_SURGERY))
 
     return ClinicCard(

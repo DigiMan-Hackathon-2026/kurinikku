@@ -3,7 +3,6 @@ from datetime import date
 import pytest
 
 from clinic import templates_ja as ja
-from clinic.ad_field import DERMATOLOGY, PLASTIC_SURGERY
 from clinic.card import candidate_buttons, confirmed_card, not_found_card, opening_period, specialists_value
 from fakes import match, record
 
@@ -23,8 +22,8 @@ def labels(card):
 @pytest.mark.parametrize(
     "card",
     [
-        confirmed_card(record(), "デイビュークリニック", PLASTIC_SURGERY, TODAY),
-        confirmed_card(record(is_registered=None, specialists={"피부과": 0}), None, DERMATOLOGY, TODAY),
+        confirmed_card(record(), "デイビュークリニック", TODAY),
+        confirmed_card(record(is_registered=None, specialists={"피부과": 0}), None, TODAY),
         not_found_card(),
     ],
 )
@@ -51,24 +50,23 @@ def test_opening_period(opened, text):
     assert opening_period(opened, TODAY) == text
 
 
-def test_field_specialists_first_and_zero_is_shown():
-    value = specialists_value({"내과": 1, "피부과": 0}, DERMATOLOGY)
-    assert value == "皮膚科専門医 0名、内科 1名"
+def test_derm_and_plastic_specialists_always_first_with_zero():
+    assert specialists_value({"내과": 1, "피부과": 0}) == "皮膚科専門医 0名、形成外科専門医 0名、内科 1名"
 
 
-def test_without_field_only_departments_with_specialists():
-    assert specialists_value({"내과": 1, "피부과": 0}, None) == "内科 1名"
-    assert specialists_value({"피부과": 0}, None) is None
-    assert specialists_value({}, DERMATOLOGY) is None
+def test_other_departments_only_when_they_have_specialists():
+    assert specialists_value({"성형외과": 2, "내과": 0}) == "皮膚科専門医 0名、形成外科専門医 2名"
+    assert specialists_value({}) is None
 
 
-def test_surgery_facility_only_for_plastic_surgery_ads():
+def test_surgery_facility_only_when_plastic_surgery_is_a_department():
     r = record()
     r.surgery_rooms, r.inpatient_beds = 1, 0
-    assert ja.FACT_SURGERY in labels(confirmed_card(r, field=PLASTIC_SURGERY, today=TODAY))
-    assert ja.FACT_SURGERY not in labels(confirmed_card(r, field=DERMATOLOGY, today=TODAY))
+    assert ja.FACT_SURGERY not in labels(confirmed_card(r, today=TODAY))
+    r.departments = ["피부과", "성형외과"]
+    assert ja.FACT_SURGERY in labels(confirmed_card(r, today=TODAY))
     r.surgery_rooms = None
-    assert ja.FACT_SURGERY not in labels(confirmed_card(r, field=PLASTIC_SURGERY, today=TODAY))
+    assert ja.FACT_SURGERY not in labels(confirmed_card(r, today=TODAY))
 
 
 @pytest.mark.parametrize("flag", [None, False])
