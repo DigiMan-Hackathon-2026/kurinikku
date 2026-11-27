@@ -1,16 +1,17 @@
-"""ClinicResult 조립용 카드 내용 (PRD 6장 클리닉 카드). 전문의 수는 보강 값이 있을 때만 넣는다."""
+"""ClinicResult 조립용 카드 내용 (PRD 6장 클리닉 카드). 전문의 수는 record에 있을 때만 넣는다."""
 
 from clinic import templates_ja as ja
 from clinic._ml_contract import ClinicRecord, MatchCandidate
 from clinic.contracts import Candidate, ClinicCard, Fact
 
 
-def confirmed_card(r: ClinicRecord, specialists: dict[str, int] | None = None) -> ClinicCard:
+def confirmed_card(r: ClinicRecord) -> ClinicCard:
     opened = "・".join([r.name, r.district, r.kind, *r.departments])
     if r.opened_on:
         opened += f"（{ja.OPENED_ON} {r.opened_on:%Y-%m-%d}）"
     registered = ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN
     facts = [Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_OPENED)]
+    specialists = {dept: n for dept, n in r.specialists.items() if n > 0}
     if specialists:
         value = "、".join(f"{dept} {n}{ja.PERSON_UNIT}" for dept, n in specialists.items())
         facts.append(Fact(label=ja.FACT_SPECIALISTS, value=value, source=ja.SOURCE_SPECIALISTS))

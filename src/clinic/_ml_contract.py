@@ -10,15 +10,16 @@ from pydantic import BaseModel, Field
 
 
 class ClinicRecord(BaseModel):
-    """공식 명단의 클리닉 한 곳 (심평원 개설현황 + 유치기관 미리 조인)."""
+    """공식 명단의 클리닉 한 곳 (심평원 병원정보서비스·진료과목정보 + 유치기관 현황 미리 조인)."""
 
     id: str
     name: str
     district: str
     kind: str
-    departments: list[str]
+    departments: list[str]  # 심평원 진료과목정보의 진료과목
+    specialists: dict[str, int] = {}  # 진료과목별 전문의 수 (0명 과목 제외)
     opened_on: date | None
-    is_registered: bool | None  # None = 유치기관 목록과 조인하지 못함
+    is_registered: bool | None  # 유치기관 현황 상태 '유지'만 True. None = 조인하지 못함
     ref_date: date
 
 

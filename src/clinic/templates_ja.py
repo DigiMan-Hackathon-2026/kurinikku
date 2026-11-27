@@ -14,8 +14,8 @@ OPENED_ON = "開設日"  # 개설일
 FACT_SPECIALISTS = "専門医の数"  # 전문의 수
 PERSON_UNIT = "名"
 
-SOURCE_OPENED = "健康保険審査評価院（HIRA）医療機関開設現況"  # 심평원 요양기관 개설현황
-SOURCE_SPECIALISTS = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
+SOURCE_OPENED = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
+SOURCE_SPECIALISTS = "健康保険審査評価院（HIRA）診療科目情報"  # 심평원 진료과목정보
 SOURCE_REGISTERED = "保健福祉部 外国人患者誘致機関現況"  # 보건복지부 유치기관 현황
 
 UNCONFIRMED = [

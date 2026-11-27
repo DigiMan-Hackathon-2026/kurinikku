@@ -7,7 +7,6 @@ from clinic._ml_contract import MlClient
 from clinic.card import candidate_buttons, confirmed_card, not_found_card
 from clinic._ml_contract import ClinicRecord
 from clinic.contracts import ClinicResult, ClinicStatus
-from clinic.enrich import HiraEnricher
 from clinic.gate import gate
 from clinic.reader import ClinicAdReader
 
@@ -15,14 +14,12 @@ log = logging.getLogger(__name__)
 
 
 class ClinicService:
-    def __init__(self, reader: ClinicAdReader, ml: MlClient, enricher: HiraEnricher | None = None):
+    def __init__(self, reader: ClinicAdReader, ml: MlClient):
         self._reader = reader
         self._ml = ml
-        self._enricher = enricher  # None이면 보강하지 않음 (키 발급 전 기본)
 
     def _confirmed(self, record: ClinicRecord) -> ClinicResult:
-        specialists = self._enricher.specialists(record) if self._enricher else None
-        return ClinicResult(status=ClinicStatus.CONFIRMED, clinic=record, card=confirmed_card(record, specialists))
+        return ClinicResult(status=ClinicStatus.CONFIRMED, clinic=record, card=confirmed_card(record))
 
     def handle_clinic_photo(self, image: bytes, mime_type: str = "image/jpeg") -> ClinicResult:
         try:
