@@ -83,5 +83,29 @@ def not_found_card() -> ClinicCard:
     )
 
 
+def road(address: str) -> str:
+    """'서울특별시 강남구 도산대로 118, 3층' → '도산대로 118'. 구 다음 두 토큰."""
+    tokens = address.replace(",", " ").split()
+    i = next((k for k, t in enumerate(tokens) if t.endswith("구")), -1)
+    return " ".join(tokens[i + 1 : i + 3]) or address
+
+
+def fit(name: str, where: str) -> str:
+    label = f"{name}・{where}"
+    if len(label) <= LABEL_MAX:
+        return label
+    keep = max(LABEL_MAX - len(where) - 2, 1)
+    return f"{name[:keep]}…・{where}"[:LABEL_MAX]
+
+
 def candidate_buttons(picked: list[MatchCandidate]) -> list[Candidate]:
-    return [Candidate(id=c.id, label=f"{c.record.name}・{c.record.district}", address=c.record.address) for c in picked]
+    """같은 이름 지점은 동으로 구분하고, 동까지 같으면 도로명 주소로 구분한다."""
+    by_dong = [(c.record.name, c.record.dong) for c in picked]
+    return [
+        Candidate(
+            id=c.id,
+            label=fit(c.record.name, c.record.dong if by_dong.count(key) == 1 else road(c.record.address)),
+            address=c.record.address,
+        )
+        for c, key in zip(picked, by_dong)
+    ]
