@@ -38,4 +38,4 @@ def not_found_card() -> ClinicCard:
 
 
 def candidate_buttons(picked: list[MatchCandidate]) -> list[Candidate]:
-    return [Candidate(id=c.id, label=f"{c.record.name}・{c.record.district}") for c in picked]
+    return [Candidate(id=c.id, label=f"{c.record.name}・{c.record.district}", address=c.record.address) for c in picked]

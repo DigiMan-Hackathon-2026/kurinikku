@@ -18,7 +18,8 @@ class ClinicStatus(StrEnum):
 
 class Candidate(BaseModel):
     id: str
-    label: str  # 버튼 문구: 기관명 · 구
+    label: str  # 버튼 문구: 기관명・동 (겹치면 도로명), LINE 라벨 20자 이내
+    address: str  # 질문 아래 함께 보여 줄 상세 주소
 
 
 class Fact(BaseModel):
@@ -40,6 +41,7 @@ class ClinicCard(BaseModel):
 
 class ClinicResult(BaseModel):
     status: ClinicStatus
+    ad_name: str | None = None  # 광고에서 읽은 이름 (공식 명칭과 나란히 보여 줌)
     clinic: ClinicRecord | None = None
     candidates: list[Candidate] = []
     question: str | None = None  # 후보 상태에서 버튼 위에 보이는 질문

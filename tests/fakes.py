@@ -8,6 +8,8 @@ def record(id: str = "C1", name: str = "데이뷰의원", is_registered: bool | 
         id=id,
         name=name,
         district="강남구",
+        dong="신사동",
+        address="서울특별시 강남구 도산대로 118",
         kind="의원",
         departments=["피부과"],
         specialists=specialists or {},
