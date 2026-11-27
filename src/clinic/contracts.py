@@ -1,0 +1,44 @@
+"""clinic이 소유하는 계약 (TRD 7장: 계약은 돌려주는 저장소가 소유)."""
+
+from datetime import date
+from enum import StrEnum
+
+from pydantic import BaseModel
+
+from clinic._ml_contract import ClinicRecord
+
+
+class ClinicStatus(StrEnum):
+    CONFIRMED = "confirmed"  # p >= thresholds.confirm
+    CANDIDATES = "candidates"  # thresholds.candidate <= p < confirm
+    NOT_FOUND = "not_found"  # p < thresholds.candidate → '확인하지 못했습니다' 카드
+    READ_FAILED = "read_failed"  # 병원 이름을 읽지 못함 → 웹훅이 되묻기
+
+
+class Candidate(BaseModel):
+    id: str
+    label: str  # 버튼 문구: 기관명 · 구
+
+
+class Fact(BaseModel):
+    label: str
+    value: str
+    source: str | None = None
+
+
+class ClinicCard(BaseModel):
+    """채널 중립 카드. 웹훅이 Flex / HTML로 그린다."""
+
+    title: str
+    facts: list[Fact]
+    unconfirmed: list[str]
+    next_hint: str
+    footer: str
+    ref_date: date | None
+
+
+class ClinicResult(BaseModel):
+    status: ClinicStatus
+    clinic: ClinicRecord | None = None
+    candidates: list[Candidate] = []
+    card: ClinicCard | None = None
