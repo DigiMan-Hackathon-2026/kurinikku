@@ -1,21 +1,67 @@
-"""ClinicResult 조립용 카드 내용 (PRD 6장 클리닉 카드). 전문의 수는 record에 있을 때만 넣는다."""
+"""ClinicResult 조립용 카드 내용 (PRD 6장 클리닉 카드). 판정 문구 없이 공식 자료의 사실만 넣는다."""
+
+from datetime import date
 
 from clinic import templates_ja as ja
 from clinic._ml_contract import ClinicRecord, MatchCandidate
+from clinic.ad_field import PLASTIC_SURGERY
 from clinic.contracts import Candidate, ClinicCard, Fact
 
+LABEL_MAX = 20  # LINE Quick Reply 라벨 길이 제한
 
-def confirmed_card(r: ClinicRecord) -> ClinicCard:
-    opened = "・".join([r.name, r.district, r.kind, *r.departments])
+
+def dept_ja(dept: str) -> str:
+    return ja.DEPARTMENTS.get(dept, dept)
+
+
+def opening_period(opened_on: date, today: date) -> str:
+    months = (today.year - opened_on.year) * 12 + today.month - opened_on.month - (today.day < opened_on.day)
+    if months < 1:
+        return ja.OPENED_UNDER_MONTH
+    if months < 12:
+        return ja.OPENED_MONTHS.format(n=months)
+    return ja.OPENED_YEARS.format(n=months // 12 + 1)
+
+
+def specialists_value(specialists: dict[str, int], field: str | None) -> str | None:
+    """광고 분야는 0명이어도 먼저, 나머지는 전문의가 있는 과목만. 과목 정보가 없으면 None."""
+    if not specialists:
+        return None
+    parts = []
+    if field:
+        parts.append(ja.FIELD_SPECIALIST.format(dept=dept_ja(field), n=specialists.get(field, 0)))
+    parts += [f"{dept_ja(d)} {n}{ja.PERSON_UNIT}" for d, n in specialists.items() if n > 0 and d != field]
+    return "、".join(parts) or None
+
+
+def surgery_value(r: ClinicRecord) -> str | None:
+    if r.surgery_rooms is None:
+        return None
+    parts = [ja.SURGERY_ROOMS.format(n=r.surgery_rooms)]
+    if r.inpatient_beds is not None:
+        parts.append(ja.INPATIENT_BEDS.format(n=r.inpatient_beds))
+    return "、".join(parts)
+
+
+def confirmed_card(r: ClinicRecord, ad_name: str | None = None, field: str | None = None, today: date | None = None) -> ClinicCard:
+    official = f"{ja.OFFICIAL_LABEL}：{r.name}（{r.address}）"
+    name_value = f"{ja.AD_LABEL}：{ad_name} → {official}" if ad_name else official
+    facts = [Fact(label=ja.FACT_NAME, value=name_value, source=ja.SOURCE_NAME)]
+
+    opened = "・".join([r.kind, r.district, "、".join(dept_ja(d) for d in r.departments)])
     if r.opened_on:
-        opened += f"（{ja.OPENED_ON} {r.opened_on:%Y-%m-%d}）"
-    registered = ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN
-    facts = [Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_OPENED)]
-    specialists = {dept: n for dept, n in r.specialists.items() if n > 0}
-    if specialists:
-        value = "、".join(f"{dept} {n}{ja.PERSON_UNIT}" for dept, n in specialists.items())
+        opened += f"（{opening_period(r.opened_on, today or date.today())}・{r.opened_on:%Y-%m-%d}）"
+    facts.append(Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_OPENED))
+
+    if value := specialists_value(r.specialists, field):
         facts.append(Fact(label=ja.FACT_SPECIALISTS, value=value, source=ja.SOURCE_SPECIALISTS))
+
+    registered = ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN
     facts.append(Fact(label=ja.FACT_REGISTERED, value=registered, source=ja.SOURCE_REGISTERED))
+
+    if field == PLASTIC_SURGERY and (value := surgery_value(r)):
+        facts.append(Fact(label=ja.FACT_SURGERY, value=value, source=ja.SOURCE_SURGERY))
+
     return ClinicCard(
         title=r.name,
         facts=facts,

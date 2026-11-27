@@ -48,10 +48,18 @@ def test_engine_error_is_error_not_read_failed():
     assert svc.handle_clinic_photo(b"img").status is ClinicStatus.ERROR
 
 
-def test_select_clinic_confirms_chosen_record():
+def test_select_clinic_confirms_chosen_record_with_passed_ad_name():
     svc, _ = service(ml=FakeMl(records={"C9": record("C9")}))
-    r = svc.select_clinic("C9")
-    assert r.status is ClinicStatus.CONFIRMED and r.clinic.id == "C9"
+    r = svc.select_clinic("C9", ad_name="デイビュー")
+    assert r.status is ClinicStatus.CONFIRMED and r.clinic.id == "C9" and "デイビュー" in r.card.facts[0].value
+
+
+def test_photo_result_carries_ad_name():
+    reading = AdReading(clinic_name="デイビュークリニック", treatment="ボトックス")
+    svc, _ = service(reading=reading, ml=FakeMl(match(0.97)))
+    r = svc.handle_clinic_photo(b"img")
+    assert r.ad_name == "デイビュークリニック"
+    assert "デイビュークリニック" in r.card.facts[0].value
 
 
 def test_select_unknown_id_is_not_found():
