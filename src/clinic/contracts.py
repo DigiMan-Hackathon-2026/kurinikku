@@ -13,6 +13,7 @@ class ClinicStatus(StrEnum):
     CANDIDATES = "candidates"  # thresholds.candidate <= p < confirm
     NOT_FOUND = "not_found"  # p < thresholds.candidate → '확인하지 못했습니다' 카드
     READ_FAILED = "read_failed"  # 병원 이름을 읽지 못함 → 웹훅이 되묻기
+    ERROR = "error"  # 인식 엔진·ml 오류 → 웹훅은 되묻지 않고 '잠시 후 다시' 안내
 
 
 class Candidate(BaseModel):
