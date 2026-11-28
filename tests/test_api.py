@@ -51,6 +51,22 @@ def test_empty_token_disables_auth():
         assert c.post("/v1/clinic/select", json={"candidate_id": "C9"}).status_code == 200
 
 
+def test_bad_token_is_rejected_before_the_body_is_read():
+    with client() as c:
+        r = c.post("/v1/clinic/identify-image", files=image(b"x" * 1000), headers={"Authorization": "Bearer x"})
+    assert r.status_code == 401
+
+
+def test_chunked_body_over_limit_is_413_while_streaming():
+    def chunks():
+        for _ in range(11):
+            yield b"x" * (1024 * 1024)
+
+    with client() as c:
+        r = c.post("/v1/clinic/select", content=chunks(), headers=AUTH | {"Content-Type": "application/json"})
+    assert r.status_code == 413
+
+
 def test_rejects_non_image_and_oversized_upload():
     with client() as c:
         assert c.post("/v1/clinic/identify-image", files=image(mime="text/plain"), headers=AUTH).status_code == 415

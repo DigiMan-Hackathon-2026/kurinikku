@@ -225,7 +225,7 @@ Node는 HTTP 상태가 200이 아니면 '잠시 후 다시' 안내로 처리하�
 
 ### 결정 사항
 
-- **인증**: 서버 간 호출이므로 공유 토큰을 `Authorization: Bearer $CLINIC_API_TOKEN`으로 보냅니다. `CLINIC_API_TOKEN`이 비어 있으면 인증을 끄고(로컬 개발용) 시작할 때 경고 로그를 남깁니다.
+- **인증**: 서버 간 호출이므로 공유 토큰을 `Authorization: Bearer $CLINIC_API_TOKEN`으로 보냅니다. `CLINIC_API_TOKEN`이 비어 있으면 인증을 끄고(로컬 개발용) 시작할 때 경고 로그를 남깁니다. 인증과 본문 크기 제한(10MB)은 ASGI 미들웨어(`Guard`)가 **본문을 읽기 전에** 처리합니다. FastAPI는 핸들러보다 먼저 multipart 본문 전체를 임시 파일로 받아 두기 때문입니다. 그래서 `Authorization` 헤더는 `openapi.json`에 나타나지 않습니다.
 - **진입점**: 이제 **A(이미지 전달)를 권장**합니다. VLM 프롬프트와 `AdReading` 스키마가 Python에 있으므로, B를 쓰면 Node가 프롬프트를 복제해야 합니다. B 엔드포인트는 열어 두되 기본 경로는 A입니다.
 - **수명 주기**: FastAPI `lifespan`에서 `ClinicService.from_env()`를 한 번 만듭니다. SQLite 읽기 전용 연결은 스레드 간에 공유합니다.
 - **실행**: `uv run --env-file .env uvicorn kurinikku.api:app --host 0.0.0.0 --port 8000`. 처리 시간 대부분이 외부 API 대기(스레드)라 워커 하나로 충분합니다.

@@ -11,7 +11,8 @@ import os
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from kurinikku.contracts import AdReading, ClinicResult, Lang
@@ -21,6 +22,39 @@ log = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # LINE 이미지 메시지 상한
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MAX_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024  # multipart 경계·헤더 여유
+
+
+class Guard:
+    """/v1 요청을 본문을 읽기 전에 인증하고, 본문은 받는 중에 크기를 센다.
+
+    FastAPI는 의존성·핸들러보다 먼저 multipart 본문 전체를 임시 파일로 받아 두므로, 핸들러 안의 검사만으로는
+    인증 없이 큰 본문을 디스크에 쌓을 수 있다. 그래서 ASGI 단계에서 막는다.
+    """
+
+    def __init__(self, app, expected: bytes | None):
+        self.app, self.expected = app, expected
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith("/v1/"):
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        if self.expected and not hmac.compare_digest(headers.get(b"authorization", b""), self.expected):
+            return await JSONResponse({"detail": "invalid token"}, 401)(scope, receive, send)
+        if int(headers.get(b"content-length", b"0") or 0) > MAX_BODY_BYTES:
+            return await JSONResponse({"detail": "body larger than 10MB"}, 413)(scope, receive, send)
+
+        seen = 0
+
+        async def limited():  # Content-Length 없이 chunked로 오는 본문도 센다
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > MAX_BODY_BYTES:
+                raise HTTPException(413, "body larger than 10MB")  # FastAPI가 본문 파싱 중 HTTPException은 그대로 올린다
+            return message
+
+        await self.app(scope, limited, send)
 
 
 class SelectRequest(BaseModel):
@@ -31,7 +65,6 @@ class SelectRequest(BaseModel):
 def create_app(service: ClinicService | None = None, token: str | None = None) -> FastAPI:
     """service가 없으면 시작할 때 ClinicService.from_env()로 만든다. token이 None이면 CLINIC_API_TOKEN, 빈 값이면 인증 끔."""
     token = os.environ.get("CLINIC_API_TOKEN", "") if token is None else token
-    expected = f"Bearer {token}".encode()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -40,15 +73,11 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
             log.warning("CLINIC_API_TOKEN 없음: 인증 없이 동작 (로컬 개발용)")
         yield
 
-    def authorize(authorization: Annotated[str | None, Header()] = None) -> None:
-        if token and not hmac.compare_digest((authorization or "").encode(), expected):
-            raise HTTPException(401, "invalid token")
-
     def svc(request: Request) -> ClinicService:
         return request.app.state.service
 
     Svc = Annotated[ClinicService, Depends(svc)]
-    v1 = APIRouter(prefix="/v1/clinic", dependencies=[Depends(authorize)])
+    v1 = APIRouter(prefix="/v1/clinic")  # 인증·본문 크기는 Guard가 본문을 읽기 전에 처리
 
     @v1.post("/identify-image")
     async def identify_image(service: Svc, image: Annotated[UploadFile, File()], lang: Lang = "ja") -> ClinicResult:
@@ -72,6 +101,7 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
 
     app = FastAPI(title="DigiMan clinic", version="1.0.0", lifespan=lifespan)
     app.include_router(v1)
+    app.add_middleware(Guard, expected=f"Bearer {token}".encode() if token else None)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
