@@ -1,0 +1,11 @@
+# 비밀값과 로컬 산출물은 빌드 컨텍스트에 넣지 않는다
+.env
+.venv
+.git
+samples
+data/clinics.db
+**/__pycache__
+.pytest_cache
+.DS_Store
+docs
+tests

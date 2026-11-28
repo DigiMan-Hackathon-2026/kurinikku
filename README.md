@@ -21,3 +21,14 @@ uv run pytest
 | `GET /healthz` | 헬스체크 |
 
 Node 타입 생성: `uv run python scripts/export_openapi.py` 후 `npx openapi-typescript docs/openapi.json -o clinic.d.ts`.
+
+## Docker
+
+배포 형태는 미정이고, 컨테이너 하나로 돌릴 수 있게만 준비했습니다. `data/`에 공공데이터 CSV가 있어야 하고, 빌드할 때 이미지 안에서 `clinics.db`를 만듭니다(최종 이미지 약 236MB, 비루트 사용자, `/healthz` 헬스체크).
+
+```bash
+docker build -t kurinikku .
+docker run --env-file .env -e CLINIC_API_TOKEN=<토큰> -e CLINIC_VLM_TIMEOUT=30 -p 8000:8000 kurinikku
+```
+
+`.env`는 이미지에 들어가지 않습니다(`.dockerignore`). 현재 VLM은 3초 안에 응답하지 못하므로 `CLINIC_VLM_TIMEOUT`을 꼭 지정하세요.
