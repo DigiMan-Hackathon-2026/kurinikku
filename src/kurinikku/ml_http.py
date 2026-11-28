@@ -8,10 +8,11 @@ ML 서버 API: POST {url}/clinic {"text", "area_hint", "top_k"} (chikumyeon-matc
 """
 
 import logging
+import re
 from datetime import date
 
 from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
-from kurinikku.fallback import SqliteMl
+from kurinikku.fallback import BELOW_CONFIRM, SqliteMl
 from kurinikku.reader import _post_json
 
 log = logging.getLogger(__name__)
@@ -39,13 +40,21 @@ class HttpMlClient:
         except Exception:
             # ML README 권고: 받은 글자는 로그에 남기지 않는다. 예외 종류만 남긴다.
             log.warning("ML 서버 실패, SQLite 폴백으로 판정", exc_info=True)
-            if name_ko is None and self._koreanizer is not None:
-                try:
-                    name_ko, ko_region = self._koreanizer.to_korean(name, region)
-                    region_ko = region_ko or ko_region
-                except Exception:
-                    log.warning("폴백 한글화 실패, 원문으로 검색", exc_info=True)
-            return self._index.match_clinic(name, region, station, name_ko, region_ko)
+            return self._fallback(name, region, station, name_ko, region_ko)
+        return result
+
+    def _fallback(self, name, region, station, name_ko, region_ko) -> MatchResult:
+        guessed = False
+        if name_ko is None and self._koreanizer is not None:
+            try:
+                name_ko, ko_region = self._koreanizer.to_korean(name, region)
+                region_ko, guessed = region_ko or ko_region, bool(name_ko)
+            except Exception:
+                log.warning("폴백 한글화 실패, 원문으로 검색", exc_info=True)
+        result = self._index.match_clinic(name, region, station, name_ko, region_ko)
+        if guessed:  # LLM이 지어낸 한글 이름이 우연히 다른 기관 이름과 같을 수 있다. 확인하지 않고 후보로 묻는다
+            capped = [c.model_copy(update={"p": min(c.p, BELOW_CONFIRM)}) for c in result.candidates]
+            result = result.model_copy(update={"candidates": capped})
         return result
 
     def get_clinic(self, clinic_id: str) -> ClinicRecord | None:
@@ -58,16 +67,23 @@ class HttpMlClient:
             raise ValueError(f"모르는 판정: {verdict}")
         rows = res.get("branches") if verdict == "brand_confirm" else res.get("candidates")
         prob = min(max(float(res["prob"]), 0.0), 1.0)
-        candidates = [
-            # 보정된 확률은 1등뿐. 나머지는 원점수를 1등 확률 이하로 묶어 넣는다(순서는 모델 순서를 그대로 쓴다)
-            MatchCandidate(id=row["ykiho"], p=prob if i == 0 else min(prob, max(float(row.get("score") or 0), 0.0)), record=self._record(row))
-            for i, row in enumerate(rows or [])
-        ]
+        candidates = []
+        for i, row in enumerate(rows or []):
+            try:
+                # 보정된 확률은 1등뿐. 나머지는 원점수를 1등 확률 이하로 묶어 넣는다(순서는 모델 순서를 그대로 쓴다)
+                p = prob if i == 0 else min(prob, max(float(row.get("score") or 0), 0.0))
+                candidates.append(MatchCandidate(id=row["ykiho"], p=p, record=self._record(row)))
+            except Exception:
+                # 행 하나 때문에 판정 전체를 버리고 폴백(확인할 수 있음)으로 가지 않는다. 그 행만 버린다
+                log.warning("ML 응답의 %d번째 행이 형식에 맞지 않아 버림", i, exc_info=True)
+                if i == 0 and verdict == "confirm":
+                    verdict = "candidates"  # 확인된 1등이 빠졌다. 2등을 확인으로 올리지 않는다
         return MatchResult(candidates=candidates, match_source="model", thresholds=THRESHOLDS, model_version=MODEL_VERSION, verdict=verdict)
 
     @staticmethod
     def _record(row: dict) -> ClinicRecord:
-        opened = row.get("opened") or ""
+        if not (isinstance(row.get("ykiho"), str) and row["ykiho"] and isinstance(row.get("name"), str) and row["name"].strip()):
+            raise ValueError("ykiho·name 없음")
         return ClinicRecord(
             id=row["ykiho"],
             name=row["name"],
@@ -76,7 +92,17 @@ class HttpMlClient:
             address=row.get("address") or "",
             kind="의원",  # ML 명단은 의원만 담는다
             departments=[d for d in [row.get("departments")] if d],  # ML의 주 과목 하나
-            opened_on=date.fromisoformat(opened) if len(opened) == 10 else None,
+            opened_on=_date(row.get("opened")),
             is_registered=REGISTERED.get(row.get("foreign_patient_registered") or ""),
             ref_date=ML_REF_DATE,
         )
+
+
+def _date(value) -> date | None:
+    """'YYYY-MM-DD'만 날짜로 받는다. 다른 형식·없는 날짜는 None(카드는 '정보 없음')."""
+    if not (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None

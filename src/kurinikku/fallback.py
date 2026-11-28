@@ -43,6 +43,15 @@ def normalize(name: str) -> str:
     return s
 
 
+def kind_suffix(name: str) -> str:
+    """'바른병원' → '병원', '한의원'·'OO의원' → '의원', 그 외 ''. normalize()가 떼는 접미사 중 기관 종류를 가르는 것만 본다.
+
+    클리닉·clinic은 종류를 알려 주지 않는다(「OO클리닉」 광고의 공식 명칭은 보통 「OO의원」).
+    """
+    s = re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", name))
+    return next((k for k in ("병원", "의원") if s.endswith(k)), "")
+
+
 def score(query_norm: str, cand_norm: str, region_hint: str | None, cand_district: str, cand_dong: str) -> float:
     """0~1. gate가 이 값으로 확인(>= THRESHOLDS.confirm) / 후보(>= 0.5) / 없음을 가른다.
 
@@ -116,6 +125,7 @@ def build(data_dir: Path, db_path: Path) -> int:
         if r["암호화요양기호"] in seoul
     }
     # 유치기관 현황에는 기관 ID가 없어 서울·정규화 이름으로 붙인다. 같은 이름이 둘 이상이면 어느 지점인지 몰라 NULL.
+    # 이름이 안 맞는 것은 '미등록'이 아니라 '붙이지 못함'(표기 차이일 수 있음)이라 False가 아니라 NULL.
     registered = {normalize(r["상호명"]) for r in _rows(_one(data_dir, "*외국인환자 유치기관 현황*.csv")) if r["지역"] == "서울" and r["상태"] == "유지"}
     same_name = Counter(norm.values())
     specialists: dict[str, dict[str, int]] = {}  # 주 진료과목을 정하는 데만 쓰고 저장하지 않는다
@@ -129,7 +139,7 @@ def build(data_dir: Path, db_path: Path) -> int:
         db.execute("insert into meta values ('ref_date', ?)", (ref_date.isoformat(),))
         for i, r in seoul.items():
             n = norm[i]
-            is_registered = None if same_name[n] > 1 else n in registered
+            is_registered = True if same_name[n] == 1 and n in registered else None
             surgery, beds = facilities.get(i, (None, None))
             dept = main_dept(r["요양기관명"], r["종별코드명"], specialists.get(i, {}))
             db.execute(
@@ -159,11 +169,20 @@ class SqliteMl:
         # 명단이 한국어라 한글 표기를 먼저 쓴다. ponytail: station은 쓰지 않는다(역-주소 데이터 없음). ML 모델이 역 좌표를 다룬다.
         q, region = normalize(name_ko or name), region_ko or region
         rows = self._search(q) if q else []
-        scored = sorted(((score(q, r["name_norm"], region, r["district"], r["dong"]), r) for r in rows), key=lambda x: x[0], reverse=True)
+        kind = kind_suffix(name_ko or name)
+        scored = sorted(((self._score(q, kind, region, r), r) for r in rows), key=lambda x: x[0], reverse=True)
         if sum(p >= THRESHOLDS.confirm for p, _ in scored) > 1:  # 같은 이름 지점이 여럿이면 어느 곳인지 묻는다
             scored = [(min(p, BELOW_CONFIRM), r) for p, r in scored]
         candidates = [MatchCandidate(id=r["id"], p=round(p, 4), record=self._record(r)) for p, r in scored[:TOP_K]]
         return MatchResult(candidates=candidates, match_source="code", thresholds=THRESHOLDS, model_version=f"{MODEL_VERSION}-{self._ref_date:%Y.%m}")
+
+    @staticmethod
+    def _score(q: str, kind: str, region: str | None, r: sqlite3.Row) -> float:
+        p = score(q, r["name_norm"], region, r["district"], r["dong"])
+        # normalize가 의원·병원을 떼므로 「바른병원」과 「바른의원」이 같은 이름이 된다. 종류가 다르면 확인하지 않는다
+        if kind and (other := kind_suffix(r["name"])) and other != kind:
+            p = min(p, BELOW_CONFIRM)
+        return p
 
     def get_clinic(self, clinic_id: str) -> ClinicRecord | None:
         row = self._db.execute("select * from clinics where id = ?", (clinic_id,)).fetchone()
@@ -172,7 +191,11 @@ class SqliteMl:
     def _search(self, q: str) -> list[sqlite3.Row]:
         if len(q) < 3:  # trigram은 3자 미만 검색어를 지원하지 않는다
             like = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            return self._db.execute(r"select * from clinics where name_norm like ? escape '\' limit ?", (f"%{like}%", SEARCH_LIMIT)).fetchall()
+            # 짧은 이름(바른·연세)은 수백 곳에 걸린다. 정확히 같은 이름, 짧은 이름 순으로 잘라야 정답이 남는다
+            return self._db.execute(
+                r"select * from clinics where name_norm like ? escape '\' order by name_norm = ? desc, length(name_norm) limit ?",
+                (f"%{like}%", q, SEARCH_LIMIT),
+            ).fetchall()
         # 검색어의 trigram 중 하나라도 겹치면 후보. bm25가 흔한 조각(성형외·형외과)보다 드문 조각을 앞에 둔다.
         grams = dict.fromkeys(q[i : i + 3] for i in range(len(q) - 2))
         expr = " OR ".join('"' + g.replace('"', '""') + '"' for g in grams)

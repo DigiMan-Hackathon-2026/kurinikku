@@ -94,3 +94,25 @@ def test_koreanize_only_when_falling_back():
     ml._koreanizer = ko
     ml.match_clinic("リベリ", "弘大", None)
     assert ko.calls == ["リベリ"] and index.fallback_calls == [("リベリ", "리베리", "홍대")]
+
+
+def test_a_malformed_row_is_dropped_and_the_verdict_kept():
+    bad = {"name": "ykiho 없음"}
+    ml, index, _ = client({"card_code": "candidates", "prob": 0.7, "candidates": [row("K1"), bad, row("M3", opened="2020/01/01")]})
+    m = ml.match_clinic("x", None, None)
+    assert m.verdict == "candidates" and [c.id for c in m.candidates] == ["K1", "M3"] and index.fallback_calls == []
+    assert m.candidates[1].record.opened_on is None  # 다른 날짜 형식은 '정보 없음'
+
+
+def test_confirm_whose_top_row_is_malformed_is_not_promoted():
+    ml, index, _ = client({"card_code": "confirm", "prob": 0.97, "candidates": [{"ykiho": "K1", "name": ""}, row("M2")]})
+    m = ml.match_clinic("x", None, None)
+    assert m.verdict == "candidates" and [c.id for c in m.candidates] == ["M2"] and index.fallback_calls == []
+
+
+def test_fallback_with_an_llm_made_korean_name_never_confirms():
+    ml, index, _ = client(error=TimeoutError())
+    ml._koreanizer = FakeKoreanizer()
+    assert all(c.p <= 0.89 for c in ml.match_clinic("リベリ", None, None).candidates)  # FakeIndex는 0.97
+    ml, index, _ = client(error=TimeoutError())
+    assert ml.match_clinic("リベリ", None, None, name_ko="리베리").candidates[0].p == 0.97  # 읽은 한글명은 그대로

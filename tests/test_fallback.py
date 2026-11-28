@@ -92,3 +92,35 @@ def test_same_name_branches_are_candidates_until_region_picks_one(ml):
 )
 def test_main_department_follows_the_model_rule(name, kind, specialists, dept):
     assert fb.main_dept(name, kind, specialists) == dept
+
+
+def test_hospital_and_clinic_with_the_same_name_are_not_confirmed(ml):
+    assert ml.match_clinic("제이케이성형외과병원", None, None).candidates[0].p <= fb.BELOW_CONFIRM
+    assert ml.match_clinic("제이케이성형외과 클리닉", None, None).candidates[0].p == 1.0  # 클리닉은 종류를 말하지 않음
+
+
+def test_unmatched_registration_is_unknown_not_unregistered(tmp_path):
+    files = {
+        "1.병원정보서비스(2026.9.).csv": HOSP + "A,바른의원,의원,서울,강남구,역삼동,서울특별시 강남구 1,\n",
+        "3.의료기관별상세정보서비스_01_시설정보(2026.9.).csv": FAC,
+        "5.의료기관별상세정보서비스_03_진료과목정보(2026.9.).csv": DEPT,
+        "한국보건산업진흥원_외국인환자 유치기관 현황_20260721.csv": REG,
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_bytes(text.encode("cp949"))
+    fb.build(tmp_path, tmp_path / "c.db")
+    assert fb.SqliteMl(tmp_path / "c.db").get_clinic("A").is_registered is None
+
+
+def test_short_name_keeps_the_exact_match_among_many(tmp_path):
+    others = "".join(f"X{i},더바른{i}의원,의원,서울,강남구,역삼동,서울특별시 강남구 {i},\n" for i in range(80))
+    files = {
+        "1.병원정보서비스(2026.9.).csv": HOSP + others + "A,바른의원,의원,서울,마포구,서교동,서울특별시 마포구 1,\n",
+        "3.의료기관별상세정보서비스_01_시설정보(2026.9.).csv": FAC,
+        "5.의료기관별상세정보서비스_03_진료과목정보(2026.9.).csv": DEPT,
+        "한국보건산업진흥원_외국인환자 유치기관 현황_20260721.csv": REG,
+    }
+    for name, text in files.items():
+        (tmp_path / name).write_bytes(text.encode("cp949"))
+    fb.build(tmp_path, tmp_path / "c.db")
+    assert fb.SqliteMl(tmp_path / "c.db").match_clinic("바른의원", None, None).candidates[0].id == "A"
