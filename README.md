@@ -18,8 +18,11 @@ uv run pytest
 |---|---|
 | `POST /v1/clinic/identify-image` | 광고 사진(multipart `image`) → 판정 (권장) |
 | `POST /v1/clinic/identify-reading` | 이미 읽은 피처(`AdReading` JSON) → 판정 |
-| `POST /v1/clinic/select` | 후보 버튼에서 고른 곳 → 카드 |
+| `POST /v1/clinic/select` | 'はい' 또는 지점 버튼 → 카드 (`candidate_id`, `reading`) |
+| `POST /v1/clinic/reject` | 'いいえ' → 거절한 곳을 빼고 다시 판정 (`reading`, `rejected_ids`) |
 | `GET /healthz` | 헬스체크 |
+
+응답 `status`: `confirmed`(카드), `verify`(1위 한 곳이 맞는지 はい/いいえ), `candidates`(지점 고르기), `not_found`, `read_failed`, `error`. 흐름은 [docs/integration_plan.md 10장](docs/integration_plan.md)을 보세요.
 
 Node 타입 생성: `uv run python scripts/export_openapi.py` 후 `npx openapi-typescript docs/openapi.json -o clinic.d.ts`.
 

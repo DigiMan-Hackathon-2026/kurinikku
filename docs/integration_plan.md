@@ -407,3 +407,65 @@ ML 서버 오류나 타임아웃(`CLINIC_ML_TIMEOUT`, 기본 3초)이면 경고 
 - 두 ML 구성의 차이는 16번(닥터에버스 청담점) 하나입니다. ML만 쓰면 다른 지점이 1위였지만 판정이 '후보'라 사용자가 고르게 되어 해는 없습니다. 재정렬을 붙이면 정답이 1위로 올라옵니다. 그 대가는 요청당 약 9초입니다.
 - 지점을 밝히지 않은 체인(Abijou, YOU&ME)은 '브랜드 확인'이 아니라 '후보'로 나왔습니다.
 - 재정렬은 D7대로 유지합니다(확인을 낮추는 안전장치이고 1위 정답을 높임). 9초를 줄여야 하면 ML 판정이 '후보'일 때만 재정렬하는 방식을 검토합니다.
+
+## 10. 확인 절차: 목록 대신 1위 확인 (2026-11-28, decision.md D23)
+
+후보 목록을 보여 주던 방식을 바꿨습니다. 이제 사용자가 '이 클리닉이 맞다'고 명시적으로 동의해야 카드가 나갑니다. 단, ML이 '확인'이면 카드를 바로 보여 줍니다.
+
+### 흐름
+
+```
+사진 ─ identify-image ─▶ ML 판정
+                          ├ 확인        ─▶ confirmed: 카드
+                          ├ 후보        ─▶ verify: 「こちらのクリニックですか？」 1위 한 곳 + はい/いいえ
+                          ├ 브랜드 확인 ─▶ candidates: 「どちらの店舗ですか？」 지점 버튼 최대 12개
+                          └ 되묻기      ─▶ SQLite 폴백으로 다시 찾음 → 위와 같이 분기(폴백은 점수로 판정)
+
+verify ─ はい ─▶ select {candidate_id, reading}            ─▶ confirmed: 카드
+       └ いいえ ─▶ reject {reading, rejected_ids(누적)}      ─▶ 거절한 곳을 빼고 다시 판정
+                     ├ 남은 후보가 있으면 LLM이 재정렬 ─▶ verify: 다음 한 곳
+                     ├ 판정이 브랜드 확인이면          ─▶ candidates: 지점 고르기
+                     └ 3번 거절 / 남은 후보 없음 / 되묻기 ─▶ not_found: 「確認できませんでした」 카드
+```
+
+- **LLM 재정렬은 'いいえ' 다음에만** 합니다. 첫 질문은 ML 1위 그대로라 약 9초를 아낍니다(비교 eval의 매칭 시간: ML 0.03초 vs ML + 재정렬 8.9초).
+- 거절 뒤에는 '확인'이 나오지 않습니다. 한 번 틀린 쿼리는 끝까지 사용자에게 묻습니다.
+- **상태는 메인(Node)이 보관합니다.** `verify`·`candidates` 응답의 `reading`과 지금까지 거절한 id 목록을 사용자 세션에 두었다가 그대로 돌려줍니다. clinic은 계속 상태를 저장하지 않습니다(D3). LINE 버튼 postback에는 후보 id만 실으면 됩니다.
+
+### 카드는 ML 응답으로
+
+| 카드 항목 | 출처 |
+|---|---|
+| 名称·住所·開設日 | ML 응답 |
+| 外国人患者誘致機関の登録 | ML 응답(`등록`만 '등록됨', 나머지는 '확인하지 못함') |
+| 診療科目 | ML의 주 과목 하나 |
+| 専門医の数 | ML에 없어 항상 「公式資料に記載がありません」 |
+| 기준일 | 2025-12-31(ML 명단) |
+
+ML에는 id 조회가 없어서 `select`는 받은 `reading`으로 한 번 더 찾아 같은 행을 씁니다(결정적, 약 0.03초). ML이 '되묻기'라 폴백이 답한 경우에는 우리 명단(2026-09)으로 카드를 만듭니다.
+
+### Node 측 예
+
+```js
+// 사진 → 결과
+let r = await post("/v1/clinic/identify-image", form);           // ClinicResult
+// 세션에 보관: session.clinic = { reading: r.reading, rejected: [] }
+if (r.status === "verify") {
+  // 버튼: はい → postback {a:"yes", id: r.candidates[0].id}, いいえ → postback {a:"no", id: ...}
+}
+// はい
+r = await post("/v1/clinic/select", { candidate_id: id, reading: session.clinic.reading });
+// いいえ
+session.clinic.rejected.push(id);
+r = await post("/v1/clinic/reject", { reading: session.clinic.reading, rejected_ids: session.clinic.rejected });
+```
+
+### 실측 (로컬, ML 컨테이너 + 실제 LLM)
+
+- `ホンデid医院` → ML 확인 → 카드 바로(12.0초, 대부분 번역 LLM)
+- 손으로 넣은 `Dr.Evers チョンダム店` → ML 되묻기 → 폴백이 동교동 지점을 물음(1.5초) → いいえ → 재정렬 후 청담동 지점을 물음(7.7초) → はい → 카드(13.9초)
+
+### 남은 과제
+
+- 전문의 수가 카드에서 항상 '기재 없음'이 되었습니다. ML 팀에 전문의 수와 전체 진료과목을 응답에 넣어 달라고 요청할 수 있습니다. 진료과목도 주 과목 하나뿐이라 피부과 클리닉이 '一般医'로 보일 수 있습니다.
+- `docs/openapi.json`이 바뀌었습니다(`/reject` 추가, `select`가 `ad_name` 대신 `reading`을 받음). Node 타입을 다시 생성해야 합니다.
