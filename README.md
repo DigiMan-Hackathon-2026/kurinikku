@@ -2,6 +2,7 @@
 
 DigiMan「찍으면 안심」의 클리닉 모듈입니다. 패키지 이름은 저장소와 같은 `kurinikku`(クリニック)입니다. 클리닉 광고 사진을 받아 글자를 인식하고, 공식 명단과 매칭한 뒤 3분기 판정을 거쳐 클리닉 카드(`ClinicResult`)를 돌려줍니다. Node.js LINE 클라이언트는 HTTP(FastAPI)로 호출합니다.
 
+- 결정 기록(최신순): [decision.md](decision.md)
 - 설계와 인터페이스: [docs/integration_plan.md](docs/integration_plan.md) (HTTP는 7장), 스키마: [docs/openapi.json](docs/openapi.json)
 - ml 모듈이 배포되기 전에는 공공데이터로 만든 SQLite 폴백(`kurinikku.fallback`)으로 매칭합니다.
 
