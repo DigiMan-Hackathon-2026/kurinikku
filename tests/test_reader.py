@@ -87,3 +87,10 @@ def test_message_text_strips_one_line_and_multi_line_fences():
     assert message_text(res('```json{"a": 1}```')) == '{"a": 1}'
     assert message_text(res('```json\n{"a": 1}\n```')) == '{"a": 1}'
     assert message_text(res('{"a": 1}')) == '{"a": 1}'
+
+
+def test_long_vlm_fields_are_clipped_not_rejected():
+    from kurinikku.reader import parse_reading
+
+    r = parse_reading('{"clinic_name": "デイビュー", "treatment": "' + "あ" * 390 + '", "ad_text": null}')
+    assert r.clinic_name == "デイビュー" and len(r.treatment) == 200 and r.ad_text is None

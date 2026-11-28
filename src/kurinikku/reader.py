@@ -1,5 +1,6 @@
 """광고 글자 인식 (TRD 7장 read_clinic_ad). 엔진은 인터페이스 뒤에 두고 기본은 Gemini VLM."""
 
+import json
 import os
 from typing import Protocol
 
@@ -49,10 +50,22 @@ class GeminiAdReader:
             contents=[types.Part.from_bytes(data=image, mime_type=mime_type), PROMPT],
             config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=AdReading),
         )
-        reading = AdReading.model_validate_json(response.text)
-        if reading.clinic_name is not None and not reading.clinic_name.strip():
-            reading.clinic_name = None
-        return reading
+        return parse_reading(response.text)
+
+
+def parse_reading(text: str) -> AdReading:
+    """VLM 답 → AdReading. 길이 상한은 API 입력을 막으려는 것이라, 우리 VLM이 길게 읽은 값은 거절하지 않고 자른다.
+    (시술 설명이 390자로 읽혀 treatment 상한 200에 걸려 ERROR가 난 일이 있었다)
+    """
+    data = json.loads(text)
+    for key, field in AdReading.model_fields.items():
+        limit = next((m.max_length for m in field.metadata if getattr(m, "max_length", None)), None)
+        if limit and isinstance(data.get(key), str):
+            data[key] = data[key][:limit]
+    reading = AdReading.model_validate(data)
+    if reading.clinic_name is not None and not reading.clinic_name.strip():
+        reading.clinic_name = None
+    return reading
 
 
 JSON_HINT = (
@@ -89,7 +102,4 @@ class OpenAICompatAdReader:
         }
         headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         res = self._post(f"{self._base_url}/chat/completions", headers, body, self._timeout)
-        reading = AdReading.model_validate_json(message_text(res))
-        if reading.clinic_name is not None and not reading.clinic_name.strip():
-            reading.clinic_name = None
-        return reading
+        return parse_reading(message_text(res))
