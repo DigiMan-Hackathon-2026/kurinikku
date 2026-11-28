@@ -100,7 +100,8 @@ def candidate_buttons(picked: list[MatchCandidate]) -> list[Candidate]:
     return [
         Candidate(
             id=c.id,
-            label=fit(c.record.name, c.record.dong if by_dong.count(key) == 1 else road(c.record.address)),
+            # 동이 없거나(ML 명단에만 있는 곳) 겹치면 도로명으로 구분
+            label=fit(c.record.name, c.record.dong if c.record.dong and by_dong.count(key) == 1 else road(c.record.address)),
             address=c.record.address,
         )
         for c, key in zip(picked, by_dong)

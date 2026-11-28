@@ -46,7 +46,9 @@ class ClinicService:
 
     @classmethod
     def from_env(cls, with_reader: bool = True) -> "ClinicService":
-        """CLINIC_VLM=openrouter(기본)|gemini, CLINIC_ML_FACTORY="pkg.mod:func"(없으면 SQLite 폴백 CLINIC_DB).
+        """CLINIC_VLM=openrouter(기본)|gemini. 매칭은 CLINIC_ML_FACTORY="pkg.mod:func" > CLINIC_ML_URL(ML 서버) > SQLite 폴백.
+
+        ML 서버를 쓸 때도 SQLite(CLINIC_DB)는 카드 자료와 폴백에 필요하다.
 
         LLM은 OPENROUTER_API_KEY와 OPENROUTER_LLM_MODEL(없으면 OPENROUTER_MODEL)이 있을 때만 켠다.
         진입점 B만 쓰는 메인은 with_reader=False로 VLM 설정 없이 만든다.
@@ -63,8 +65,11 @@ class ClinicService:
             ml = getattr(importlib.import_module(module), func)()
         else:
             from kurinikku.fallback import SqliteMl
+            from kurinikku.ml_http import TIMEOUT_S, HttpMlClient
 
             ml = SqliteMl(os.environ.get("CLINIC_DB", "data/clinics.db"))
+            if url := os.environ.get("CLINIC_ML_URL"):
+                ml = HttpMlClient(url, ml, float(os.environ.get("CLINIC_ML_TIMEOUT") or TIMEOUT_S))
         llm = OpenAICompatLlm.from_env_or_none()
         return cls(reader, ml, ranker=llm, translator=llm, koreanizer=llm)
 
