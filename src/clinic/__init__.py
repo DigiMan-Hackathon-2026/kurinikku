@@ -1,6 +1,6 @@
-"""DigiMan clinic 모듈. 공개 함수는 ClinicService.handle_clinic_photo, select_clinic (TRD 7장)."""
+"""DigiMan clinic 모듈. 공개 진입점은 ClinicService.identify_from_image / identify_from_reading / select (docs/integration_plan.md)."""
 
-from clinic.contracts import ClinicCard, ClinicResult, ClinicStatus
+from clinic.contracts import AdReading, ClinicCard, ClinicResult, ClinicStatus, Lang
 from clinic.service import ClinicService
 
-__all__ = ["ClinicCard", "ClinicResult", "ClinicService", "ClinicStatus"]
+__all__ = ["AdReading", "ClinicCard", "ClinicResult", "ClinicService", "ClinicStatus", "Lang"]

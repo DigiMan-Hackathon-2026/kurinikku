@@ -1,5 +1,6 @@
 """실물 광고 eval 지표 (clinic_impl_plan 6단계). 매니페스트 CSV: image_path, expected_clinic_id (비우면 '명단에 없음')."""
 
+import asyncio
 import csv
 import time
 from collections import Counter
@@ -47,7 +48,7 @@ def evaluate(service: ClinicService, rows: list[Row]) -> tuple[dict, list[Outcom
     outcomes = []
     for row in rows:
         start = time.perf_counter()
-        result = service.handle_clinic_photo(row.image_path.read_bytes(), MIME.get(row.image_path.suffix.lower(), "image/jpeg"))
+        result = asyncio.run(service.identify_from_image(row.image_path.read_bytes(), MIME.get(row.image_path.suffix.lower(), "image/jpeg")))
         ms = int((time.perf_counter() - start) * 1000)
         outcomes.append(Outcome(row.image_path.name, row.expected, result.status.value, top1(result), ms))
 

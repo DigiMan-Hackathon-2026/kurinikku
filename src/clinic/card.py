@@ -42,8 +42,17 @@ def surgery_value(r: ClinicRecord) -> str | None:
     return "、".join(parts)
 
 
-def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | None = None) -> ClinicCard:
-    official = f"{ja.OFFICIAL_LABEL}：{r.name}（{r.address}）"
+TRANSLATED = ("name", "address")  # LLM 번역 대상 가변값. 고정 문구는 templates_ja
+
+
+def with_translation(ko: str, translated: str | None) -> str:
+    """공식 한국어 원문은 간판·택시용으로 항상 남기고 번역을 덧붙인다."""
+    return f"{ko}／{translated}" if translated and translated != ko else ko
+
+
+def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | None = None, translated: dict[str, str] | None = None) -> ClinicCard:
+    t = translated or {}
+    official = f"{ja.OFFICIAL_LABEL}：{with_translation(r.name, t.get('name'))}（{with_translation(r.address, t.get('address'))}）"
     name_value = f"{ja.AD_LABEL}：{ad_name} → {official}" if ad_name else official
     facts = [Fact(label=ja.FACT_NAME, value=name_value, source=ja.SOURCE_NAME)]
 
