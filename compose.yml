@@ -19,7 +19,8 @@ services:
     environment:
       CLINIC_ML_URL: http://ml:8001
       CLINIC_VLM_TIMEOUT: "30"  # 현재 VLM은 3초 안에 응답하지 못한다(D12)
-    ports: ["8000:8000"]
+    # 인증이 없으므로 이 컴퓨터에서만 열린다. 다른 호스트의 Node가 불러야 하면 인증(CLINIC_API_TOKEN)을 켜고 바꾼다
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       ml:
         condition: service_healthy
