@@ -38,6 +38,24 @@ def test_from_env_requires_key_and_model(monkeypatch):
         GeminiAdReader.from_env()
 
 
+def test_gemini_reader_sets_an_18_second_timeout(monkeypatch):
+    from google import genai
+
+    received = {}
+
+    def client(**kwargs):
+        received.update(kwargs)
+        return object()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_MODEL", "test-model")
+    monkeypatch.setattr(genai, "Client", client)
+
+    GeminiAdReader.from_env()
+
+    assert received["http_options"].timeout == 18_000
+
+
 def test_openai_compat_reader_sends_image_and_parses_fenced_json():
     from kurinikku.reader import OpenAICompatAdReader
 

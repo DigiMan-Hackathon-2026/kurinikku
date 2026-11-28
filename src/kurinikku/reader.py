@@ -21,7 +21,8 @@ Extract exactly what is written; do not guess or translate (only name_ko and reg
 - treatment: advertised treatment, else null.
 - ad_text: all visible text."""
 
-TIMEOUT_MS = 3000  # TRD 9장: 글자 인식 예산 3초
+TIMEOUT_MS = 3000  # OpenRouter 기본 제한
+GEMINI_TIMEOUT_MS = 18_000  # Gemini는 10초 미만의 요청 제한을 거부한다.
 
 
 class GeminiAdReader:
@@ -37,7 +38,7 @@ class GeminiAdReader:
         missing = [k for k in ("GEMINI_API_KEY", "GEMINI_MODEL") if not os.environ.get(k)]
         if missing:
             raise RuntimeError(f"환경 변수 없음: {', '.join(missing)}")
-        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
         return cls(client, os.environ["GEMINI_MODEL"])
 
     def read(self, image: bytes, mime_type: str) -> AdReading:

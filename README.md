@@ -87,7 +87,7 @@ docker compose up --build               # clinic: 127.0.0.1:8000, ML: 127.0.0.1:
 | `CLINIC_ML_URL` | | ML 서버 주소(compose는 `http://ml:8101`). 없으면 SQLite 폴백만 씁니다. 한글 이름 변환 LLM은 폴백으로 갈 때만 부릅니다 |
 | `CLINIC_LLM_RERANK` | `false` | `true`면 '후보' 버튼 순서를 LLM이 다시 정합니다(약 9~10초 추가) |
 | `CLINIC_LLM_TRANSLATE` | `true` | `false`면 카드의 이름·주소 번역을 끕니다(한국어 원문만, 약 2~3초 절약) |
-| `CLINIC_VLM_TIMEOUT` | `3` | 초. 현재 VLM은 20~30초가 필요합니다 |
+| `CLINIC_VLM_TIMEOUT` | `3` | OpenRouter 사진 인식 제한(초). Gemini 사진 인식은 18초입니다. |
 | `CLINIC_LLM_TIMEOUT`, `CLINIC_ML_TIMEOUT` | `10`, `3` | 초 |
 | `CLINIC_DB` | `data/clinics.db` | SQLite 명단 |
 | `CLINIC_API_TOKEN` | (비움) | 공유 토큰. 비우면 인증 끔(프로토타입, D22) |
