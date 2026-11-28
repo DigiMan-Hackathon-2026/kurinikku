@@ -84,3 +84,12 @@ def test_japanese_support_is_always_unconfirmed():
 
 def test_candidate_buttons_carry_address():
     assert candidate_buttons(match(0.7).candidates)[0].address
+
+
+@pytest.mark.parametrize("opened", [date(2027, 1, 1), date(1900, 1, 1)])
+def test_future_or_placeholder_opening_date_is_no_info(opened):
+    assert confirmed_card(record().model_copy(update={"opened_on": opened}), today=TODAY).facts[4].value == ja.NO_INFO
+
+
+def test_empty_address_is_no_info():
+    assert confirmed_card(record().model_copy(update={"address": " "}), today=TODAY).facts[1].value == ja.NO_INFO

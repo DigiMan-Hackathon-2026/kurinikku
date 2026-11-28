@@ -191,7 +191,8 @@
           "clinic_name": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               },
               {
                 "type": "null"
@@ -202,7 +203,8 @@
           "name_ko": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -213,7 +215,8 @@
           "region_hint": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -224,7 +227,8 @@
           "region_ko": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -235,7 +239,8 @@
           "station_hint": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -246,7 +251,8 @@
           "treatment": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 200
               },
               {
                 "type": "null"
@@ -255,9 +261,16 @@
             "title": "Treatment"
           },
           "ad_text": {
-            "type": "string",
-            "title": "Ad Text",
-            "default": ""
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ad Text"
           }
         },
         "type": "object",
@@ -586,6 +599,7 @@
         "properties": {
           "candidate_id": {
             "type": "string",
+            "maxLength": 256,
             "title": "Candidate Id"
           },
           "reading": {

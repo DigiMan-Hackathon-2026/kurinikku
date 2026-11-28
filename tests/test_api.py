@@ -81,3 +81,25 @@ def test_rejects_non_image_and_oversized_upload():
         assert c.post("/v1/clinic/identify-image", files=image(mime="text/plain"), headers=AUTH).status_code == 415
         big = image(b"x" * (MAX_IMAGE_BYTES + 1))
         assert c.post("/v1/clinic/identify-image", files=big, headers=AUTH).status_code == 413
+
+
+def test_unexpected_exception_still_returns_200_error_result():
+    service = ClinicService(None, FakeMl(match(0.97)))
+    service._decide = None  # 서비스 안에서 예상 못 한 TypeError
+    with TestClient(create_app(service, token="t"), raise_server_exceptions=False) as c:
+        r = c.post("/v1/clinic/identify-reading", json={"clinic_name": "x"}, headers=AUTH)
+    assert r.status_code == 200 and r.json()["status"] == "error"
+
+
+def test_bad_content_length_is_400_and_big_json_is_413():
+    with client() as c:
+        assert c.post("/v1/clinic/select", content=b"{}", headers=AUTH | {"content-length": "abc"}).status_code == 400
+        big = {"clinic_name": "x", "ad_text": "a" * 70_000}
+        assert c.post("/v1/clinic/identify-reading", json=big, headers=AUTH).status_code == 413
+
+
+def test_null_ad_text_is_accepted_and_long_names_are_rejected():
+    with client() as c:
+        ok = c.post("/v1/clinic/identify-reading", json={"clinic_name": "デイビュー", "ad_text": None}, headers=AUTH)
+        long = c.post("/v1/clinic/identify-reading", json={"clinic_name": "x" * 2001}, headers=AUTH)
+    assert ok.json()["status"] == "confirmed" and long.status_code == 422

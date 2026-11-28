@@ -2,7 +2,7 @@
 
     uv run --env-file .env uvicorn kurinikku.api:app --host 0.0.0.0 --port 8000
 
-도메인 결과는 항상 200 + ClinicResult. HTTP 오류는 인증(401)·이미지 크기(413)·형식(415)·요청 형식(422)뿐이다.
+도메인 결과는 항상 200 + ClinicResult(예상 못 한 예외도 status=error). HTTP 오류는 헤더(400)·인증(401)·크기(413)·형식(415)·요청 형식(422)뿐이다.
 """
 
 import hmac
@@ -13,9 +13,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from kurinikku.contracts import AdReading, ClinicResult, Lang
+from kurinikku.contracts import AdReading, ClinicResult, ClinicStatus, Lang
 from kurinikku.service import ClinicService
 
 log = logging.getLogger(__name__)
@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # LINE 이미지 메시지 상한
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024  # multipart 경계·헤더 여유
+MAX_JSON_BYTES = 64 * 1024  # 사진이 아닌 요청(identify-reading, select)은 몇 KB면 충분하다
 PUBLIC_PATHS = {"/healthz"}  # 인증 없이 여는 경로. 나머지는 전부 토큰 필요 (fail closed)
 
 
@@ -46,8 +47,13 @@ class Guard:
         headers = dict(scope["headers"])
         if self.expected and not hmac.compare_digest(headers.get(b"authorization", b""), self.expected):
             return await JSONResponse({"detail": "invalid token"}, 401)(scope, receive, send)
-        if int(headers.get(b"content-length", b"0") or 0) > MAX_BODY_BYTES:
-            return await JSONResponse({"detail": "body larger than 10MB"}, 413)(scope, receive, send)
+        try:
+            length = int(headers.get(b"content-length", b"0") or 0)
+        except ValueError:
+            return await JSONResponse({"detail": "invalid content-length"}, 400)(scope, receive, send)
+        limit = MAX_BODY_BYTES if headers.get(b"content-type", b"").startswith(b"multipart/") else MAX_JSON_BYTES
+        if length > limit:
+            return await JSONResponse({"detail": f"body larger than {limit} bytes"}, 413)(scope, receive, send)
 
         seen = 0
 
@@ -55,15 +61,15 @@ class Guard:
             nonlocal seen
             message = await receive()
             seen += len(message.get("body", b""))
-            if seen > MAX_BODY_BYTES:
-                raise HTTPException(413, "body larger than 10MB")  # FastAPI가 본문 파싱 중 HTTPException은 그대로 올린다
+            if seen > limit:
+                raise HTTPException(413, f"body larger than {limit} bytes")  # FastAPI가 본문 파싱 중 HTTPException은 그대로 올린다
             return message
 
         await self.app(scope, limited, send)
 
 
 class SelectRequest(BaseModel):
-    candidate_id: str
+    candidate_id: str = Field(max_length=256)  # 암호화요양기호(약 80자)
     reading: AdReading | None = None  # 직전 응답의 reading을 메인이 그대로 돌려준다(카드를 ML 응답으로 만들 때 필요)
 
 
@@ -107,6 +113,12 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
     app = FastAPI(title="DigiMan clinic", version="1.0.0", lifespan=lifespan)
     app.include_router(v1)
     app.add_middleware(Guard, expected=f"Bearer {token}".encode() if token else None)
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, exc: Exception) -> JSONResponse:
+        # 메인은 200 + status만 보고 분기한다(README). 예상 못 한 예외도 그 약속 안에서 돌려준다. 광고 글자가 섞일 수 있어 종류만 남긴다
+        log.error("clinic 처리 중 예상 못 한 예외: %s", type(exc).__name__)
+        return JSONResponse(ClinicResult(status=ClinicStatus.ERROR).model_dump(mode="json"), 200)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

@@ -4,7 +4,7 @@ from datetime import date
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from kurinikku._ml_contract import ClinicRecord
 
@@ -15,13 +15,14 @@ Lang = Literal["ja"]  # 카드 언어. 고정 문구는 templates_<lang>.py, 지
 class AdReading(BaseModel):
     """광고에서 읽은 피처. 메인이 VLM을 직접 부르면(진입점 B) 이 형태로 넘긴다."""
 
-    clinic_name: str | None  # 광고에 적힌 그대로. 못 읽으면 None → READ_FAILED
-    name_ko: str | None = None  # 한글 표기 추정 (JK整形外科 → 제이케이성형외과). 없으면 clinic이 LLM으로 채움
-    region_hint: str | None = None  # 동네·구 (예: 江南)
-    region_ko: str | None = None  # 지역의 한글 표기 (江南 → 강남)
-    station_hint: str | None = None  # 역 이름
-    treatment: str | None = None
-    ad_text: str = ""
+    # 길이 상한: ML·LLM 프롬프트로 그대로 가는 값이라 막는다. clinic_name은 line-agent가 OCR 전문(2000자 이하)을 넣는다.
+    clinic_name: str | None = Field(max_length=2000)  # 광고에 적힌 그대로. 못 읽으면 None → READ_FAILED
+    name_ko: str | None = Field(None, max_length=200)  # 한글 표기 추정 (JK整形外科 → 제이케이성형외과). 없으면 clinic이 LLM으로 채움
+    region_hint: str | None = Field(None, max_length=200)  # 동네·구 (예: 江南)
+    region_ko: str | None = Field(None, max_length=200)  # 지역의 한글 표기 (江南 → 강남)
+    station_hint: str | None = Field(None, max_length=200)  # 역 이름
+    treatment: str | None = Field(None, max_length=200)
+    ad_text: str | None = Field(None, max_length=5000)  # VLM 프롬프트가 모든 키에 null을 허용하므로 null도 받는다
 
 
 class ClinicStatus(StrEnum):

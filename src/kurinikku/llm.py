@@ -57,7 +57,7 @@ class OpenAICompatLlm:
         return out
 
     def rerank(self, reading: AdReading, candidates: list[MatchCandidate]) -> list[str]:
-        ad = reading.model_dump(exclude_none=True) | {"ad_text": reading.ad_text[:500]}
+        ad = reading.model_dump(exclude_none=True) | {"ad_text": (reading.ad_text or "")[:500]}
         rows = [
             {"id": c.id, "name": c.record.name, "district": c.record.district, "dong": c.record.dong, "address": c.record.address, "departments": c.record.departments}
             for c in candidates

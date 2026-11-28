@@ -21,6 +21,7 @@ def opening_period(opened_on: date, today: date) -> str:
     return ja.OPENED_YEARS.format(n=months // 12 + 1)
 
 
+OLDEST_OPENING = date(1950, 1, 1)
 TRANSLATED = ("name", "address")  # LLM 번역 대상 가변값. 고정 문구는 templates_ja
 
 
@@ -36,10 +37,13 @@ def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | No
     """
     t = translated or {}
     name = with_translation(r.name, t.get("name"))
-    opened = f"{r.opened_on:%Y-%m-%d}（{opening_period(r.opened_on, today or date.today())}）" if r.opened_on else ja.NO_INFO
+    today = today or date.today()
+    # 미래 날짜나 1900-01-01 같은 자리표시 값은 그럴듯한 사실(開院1か月未満·126年目)이 되므로 정보 없음으로
+    plausible = r.opened_on is not None and OLDEST_OPENING <= r.opened_on <= today
+    opened = f"{r.opened_on:%Y-%m-%d}（{opening_period(r.opened_on, today)}）" if plausible else ja.NO_INFO
     facts = [
         Fact(label=ja.FACT_NAME, value=f"{ja.AD_LABEL}：{ad_name} → {ja.OFFICIAL_LABEL}：{name}" if ad_name else name, source=ja.SOURCE_NAME),
-        Fact(label=ja.FACT_ADDRESS, value=with_translation(r.address, t.get("address")), source=ja.SOURCE_HOSPITAL),
+        Fact(label=ja.FACT_ADDRESS, value=with_translation(r.address, t.get("address")) if r.address.strip() else ja.NO_INFO, source=ja.SOURCE_HOSPITAL),
         Fact(label=ja.FACT_DEPARTMENTS, value=dept_ja(r.departments[0]) if r.departments else ja.NO_INFO, source=ja.SOURCE_HOSPITAL),
         Fact(label=ja.FACT_REGISTERED, value=ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN, source=ja.SOURCE_REGISTERED),
         Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_HOSPITAL),

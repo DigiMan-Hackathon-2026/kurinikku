@@ -16,7 +16,9 @@
 | 1-4 | 폴백에서 LLM이 만든 `name_ko`가 다른 실제 기관 이름과 우연히 같으면 p=1.0 확인 | LLM이 만든 `name_ko`로만 맞은 경우는 `BELOW_CONFIRM`으로 묶음(광고 원문·VLM이 읽은 한글명은 그대로) | 원문 불일치 + LLM 한글명 일치 → 후보 |
 | 1-5 | 등록 명단과 이름 매칭이 안 되면 `is_registered=False`로 저장되어 API `clinic` 필드에 '미등록'처럼 보인다. 카드는 '확인하지 못함'으로 안전 (`fallback.py` build) | 이름이 명단에 없으면 NULL(확인 못 함)으로 저장. 목록에 있을 때만 True | build 후 매칭 안 된 기관은 None |
 
-## 2단계. 오류·계약 구멍 막기
+## 2단계. 오류·계약 구멍 막기 (완료)
+
+`clinic_name` 상한은 200이 아니라 2000자로 했다. line-agent가 OCR 전문(2000자 이하)을 `clinic_name`에 넣기 때문이다. 사진이 아닌 JSON 요청은 본문 64KB로 제한했다.
 
 메인은 "항상 200 + `ClinicResult`"를 믿고 `status`만 봅니다(README). 이 약속이 깨지는 곳들입니다.
 
