@@ -1,7 +1,8 @@
 """chikumyeon-matching ML 서버를 부르는 MlClient (docs/integration_plan.md 9장, decision.md D21).
 
 ML 판정이 1차이고, 서버가 실패하거나 '되묻기'(명단에서 못 찾음)를 내면 SQLite 폴백으로 다시 찾는다.
-카드 자료(전문의 수, 동 등)는 ML 응답에 없으므로 ykiho(=암호화요양기호)로 우리 명단(2026-09)에서 채운다.
+카드는 ML 응답만으로 만든다(D23). ML에 없는 전문의 수는 '기재 없음', 진료과목은 주 과목 하나다.
+SQLite 명단(2026-09)은 폴백과 id 조회(get_clinic)에만 쓴다.
 ML 서버 API: POST {url}/clinic {"text", "area_hint", "top_k"} (chikumyeon-matching examples/server.py).
 """
 
@@ -19,7 +20,7 @@ TOP_K = 20
 VERDICTS = {"confirm", "brand_confirm", "candidates", "ask"}
 THRESHOLDS = Thresholds(confirm=0.955)  # 모델 card.json. 판정은 verdict가 하므로 기록용
 MODEL_VERSION = "chikumyeon-matching"
-ML_REF_DATE = date(2025, 12, 31)  # ML 명단 기준일. 우리 명단에 없는 곳은 이 날짜로 표시
+ML_REF_DATE = date(2025, 12, 31)  # ML 명단 기준일. 카드에 이 날짜로 표시
 REGISTERED = {"등록": True, "미등록": False}  # '확인필요' 등은 None (카드는 '확인하지 못함')
 
 
@@ -42,7 +43,7 @@ class HttpMlClient:
         return result
 
     def get_clinic(self, clinic_id: str) -> ClinicRecord | None:
-        # ponytail: ML 서버에는 id 조회가 없어 우리 명단만 본다. 우리 명단에 없는 ML 후보(약 3%)를 고르면 not_found가 된다.
+        # ML 서버에는 id 조회가 없다. service.select는 reading으로 다시 찾아 ML 행을 쓰고, 그게 안 될 때만 여기(우리 명단)로 온다.
         return self._index.get_clinic(clinic_id)
 
     def _to_match(self, res: dict) -> MatchResult:
@@ -58,9 +59,8 @@ class HttpMlClient:
         ]
         return MatchResult(candidates=candidates, match_source="model", thresholds=THRESHOLDS, model_version=MODEL_VERSION, verdict=verdict)
 
-    def _record(self, row: dict) -> ClinicRecord:
-        if record := self._index.get_clinic(row["ykiho"]):
-            return record  # 최신 명단(2026-09)의 사실로 카드를 만든다
+    @staticmethod
+    def _record(row: dict) -> ClinicRecord:
         opened = row.get("opened") or ""
         return ClinicRecord(
             id=row["ykiho"],
@@ -69,7 +69,7 @@ class HttpMlClient:
             dong="",
             address=row.get("address") or "",
             kind="의원",  # ML 명단은 의원만 담는다
-            departments=[d for d in [row.get("departments")] if d],
+            departments=[d for d in [row.get("departments")] if d],  # 주 과목 하나. 전문의 수(specialists)는 ML에 없다
             opened_on=date.fromisoformat(opened) if len(opened) == 10 else None,
             is_registered=REGISTERED.get(row.get("foreign_patient_registered") or ""),
             ref_date=ML_REF_DATE,

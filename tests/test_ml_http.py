@@ -44,12 +44,12 @@ def test_sends_original_text_and_area_and_follows_verdict():
     assert m.candidates[0].p == 0.97 and m.candidates[1].p == 0.97  # 원점수 0.99도 1등 확률 이하로
 
 
-def test_card_facts_come_from_our_index_and_ml_only_rows_are_built_from_ml():
+def test_card_records_come_from_the_model_response_only():
     ml, _, _ = client({"card_code": "candidates", "prob": 0.7, "candidates": [row("K1"), row("M2", foreign_patient_registered="확인필요")]})
-    ours, ml_only = (c.record for c in ml.match_clinic("x", None, None).candidates)
-    assert ours.name == "우리명단의원" and ours.specialists == {"피부과": 2}
-    assert ml_only.ref_date == ML_REF_DATE and ml_only.opened_on == date(2020, 1, 2)
-    assert ml_only.departments == ["피부과"] and ml_only.is_registered is None and ml_only.specialists == {}
+    known, unknown = (c.record for c in ml.match_clinic("x", None, None).candidates)
+    assert known.name == "K1의원" and known.specialists == {} and known.is_registered is True  # 우리 명단에 있어도 ML 값
+    assert unknown.ref_date == ML_REF_DATE and unknown.opened_on == date(2020, 1, 2)
+    assert unknown.departments == ["피부과"] and unknown.is_registered is None
 
 
 def test_brand_confirm_uses_branches():
