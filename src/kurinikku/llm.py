@@ -22,7 +22,8 @@ Order ALL candidate ids from most to least likely to be the advertised clinic. U
 Reply with one JSON object only: {{"order": ["id", ...]}}"""
 
 TRANSLATE_PROMPT = """Translate the values of this JSON object from Korean into {lang} for a tourist.
-- name: a Korean clinic name. Give its {lang} reading (katakana for Japanese) followed by the meaning of generic words such as 성형외과 or 피부과.
+- name: a Korean clinic name. Katakana for the proper noun, kanji for generic words (의원 医院, 성형외과 形成外科, 피부과 皮膚科), as one short name.
+  e.g. 플라덴성형외과의원 -> プラデン形成外科医院, 명동아이디의원 -> ミョンドンアイディー医院. No explanations or parentheses.
 - address: a Korean street address. Keep numbers; transliterate place names.
 Reply with one JSON object only, with exactly the same keys.
 {texts}"""
