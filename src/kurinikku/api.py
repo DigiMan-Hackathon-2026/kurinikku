@@ -23,10 +23,11 @@ log = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # LINE 이미지 메시지 상한
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024  # multipart 경계·헤더 여유
+PUBLIC_PATHS = {"/healthz"}  # 인증 없이 여는 경로. 나머지는 전부 토큰 필요 (fail closed)
 
 
 class Guard:
-    """/v1 요청을 본문을 읽기 전에 인증하고, 본문은 받는 중에 크기를 센다.
+    """PUBLIC_PATHS 밖의 모든 요청을 본문을 읽기 전에 인증하고, 본문은 받는 중에 크기를 센다.
 
     FastAPI는 의존성·핸들러보다 먼저 multipart 본문 전체를 임시 파일로 받아 두므로, 핸들러 안의 검사만으로는
     인증 없이 큰 본문을 디스크에 쌓을 수 있다. 그래서 ASGI 단계에서 막는다.
@@ -36,7 +37,11 @@ class Guard:
         self.app, self.expected = app, expected
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not scope["path"].startswith("/v1/"):
+        # 라우터와 같은 기준(root_path를 뗀 경로)으로 비교한다. 프록시 뒤 --root-path에서도 우회되지 않게.
+        path, root = scope.get("path", ""), scope.get("root_path", "")
+        if root and path.startswith(root):
+            path = path[len(root) :]
+        if scope["type"] != "http" or path in PUBLIC_PATHS:
             return await self.app(scope, receive, send)
         headers = dict(scope["headers"])
         if self.expected and not hmac.compare_digest(headers.get(b"authorization", b""), self.expected):

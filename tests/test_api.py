@@ -46,6 +46,15 @@ def test_wrong_or_missing_token_is_401_and_healthz_is_open():
         assert c.get("/healthz").json() == {"status": "ok"}
 
 
+def test_auth_fails_closed_for_unknown_paths_and_root_path():
+    with client() as c:
+        assert c.get("/docs").status_code == 401 and c.get("/nope").status_code == 401
+    service = ClinicService(FakeReader(), FakeMl())
+    with TestClient(create_app(service, token="t"), root_path="/api") as c:
+        assert c.post("/api/v1/clinic/select", json={"candidate_id": "C9"}).status_code == 401
+        assert c.get("/api/healthz").status_code == 200
+
+
 def test_empty_token_disables_auth():
     with client(token="") as c:
         assert c.post("/v1/clinic/select", json={"candidate_id": "C9"}).status_code == 200
