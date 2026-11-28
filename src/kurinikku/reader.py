@@ -3,6 +3,7 @@
 import os
 from typing import Protocol
 
+from kurinikku._http import message_text, post_json
 from kurinikku.contracts import AdReading
 
 
@@ -59,27 +60,10 @@ JSON_HINT = (
 )
 
 
-def _post_json(url: str, headers: dict, body: dict, timeout: float) -> dict:
-    import json
-    import urllib.request
-
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as res:
-        return json.loads(res.read())
-
-
-def message_text(res: dict) -> str:
-    """Chat Completions 응답의 본문. 일부 모델은 json_object여도 코드 펜스로 감싼다."""
-    text = res["choices"][0]["message"]["content"].strip()
-    if text.startswith("```"):
-        text = text.split("\n", 1)[1].rsplit("```", 1)[0]
-    return text
-
-
 class OpenAICompatAdReader:
     """OpenAI 호환 Chat Completions(OpenRouter 등)로 부르는 VLM 인식기. 모델 비교(TRD 열린 질문 1)용."""
 
-    def __init__(self, api_key: str, model: str, base_url: str = "https://openrouter.ai/api/v1", timeout: float = TIMEOUT_MS / 1000, post=_post_json):
+    def __init__(self, api_key: str, model: str, base_url: str = "https://openrouter.ai/api/v1", timeout: float = TIMEOUT_MS / 1000, post=post_json):
         self._api_key, self._model, self._base_url, self._timeout, self._post = api_key, model, base_url.rstrip("/"), timeout, post
 
     @classmethod

@@ -41,7 +41,7 @@ def test_match_finds_exact_name_first_with_joined_record(ml):
     assert top.p == 1.0 and top.record.name == "제이케이성형외과의원"
     r = top.record
     assert r.departments == ["성형외과"]  # 주 진료과목 하나만
-    assert (r.surgery_rooms, r.inpatient_beds, r.opened_on, r.ref_date) == (2, 4, date(2019, 3, 2), date(2026, 9, 1))
+    assert (r.opened_on, r.ref_date) == (date(2019, 3, 2), date(2026, 9, 1))
     assert r.is_registered is True and m.match_source == "code"
 
 

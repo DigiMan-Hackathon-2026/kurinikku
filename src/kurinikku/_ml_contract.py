@@ -21,8 +21,6 @@ class ClinicRecord(BaseModel):
     departments: list[str]  # 주 진료과목 하나(피부과·성형외과·일반의 등). 카드에는 이것만 보여 준다(D24)
     opened_on: date | None
     is_registered: bool | None  # 유치기관 현황 상태 '유지'만 True. None = 조인하지 못함
-    surgery_rooms: int | None = None  # 심평원 시설정보 수술실 병상 수. None = 시설정보 없음
-    inpatient_beds: int | None = None  # 일반입원실 병상 수 합계
     ref_date: date
 
 

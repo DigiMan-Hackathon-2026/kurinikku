@@ -28,7 +28,7 @@ SCHEMA = """
 create table meta(key text primary key, value text);
 create table clinics(
     id text primary key, name text, name_norm text, kind text, district text, dong text, address text,
-    opened_on text, surgery_rooms integer, inpatient_beds integer, is_registered integer, main_dept text
+    opened_on text, is_registered integer, main_dept text
 );
 create virtual table clinics_fts using fts5(id unindexed, name_norm, tokenize='trigram');
 """
@@ -119,11 +119,6 @@ def build(data_dir: Path, db_path: Path) -> int:
 
     seoul = {r["암호화요양기호"]: r for r in _rows(hospitals) if r["시도코드명"] == "서울"}
     norm = {i: normalize(r["요양기관명"]) for i, r in seoul.items()}
-    facilities = {
-        r["암호화요양기호"]: (_int(r["수술실병상수"]), _int(r["일반입원실상급병상수"]) + _int(r["일반입원실일반병상수"]))
-        for r in _rows(_one(data_dir, "3.*시설정보*.csv"))
-        if r["암호화요양기호"] in seoul
-    }
     # 유치기관 현황에는 기관 ID가 없어 서울·정규화 이름으로 붙인다. 같은 이름이 둘 이상이면 어느 지점인지 몰라 NULL.
     # 이름이 안 맞는 것은 '미등록'이 아니라 '붙이지 못함'(표기 차이일 수 있음)이라 False가 아니라 NULL.
     registered = {normalize(r["상호명"]) for r in _rows(_one(data_dir, "*외국인환자 유치기관 현황*.csv")) if r["지역"] == "서울" and r["상태"] == "유지"}
@@ -140,11 +135,10 @@ def build(data_dir: Path, db_path: Path) -> int:
         for i, r in seoul.items():
             n = norm[i]
             is_registered = True if same_name[n] == 1 and n in registered else None
-            surgery, beds = facilities.get(i, (None, None))
             dept = main_dept(r["요양기관명"], r["종별코드명"], specialists.get(i, {}))
             db.execute(
-                "insert into clinics values (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (i, r["요양기관명"], n, r["종별코드명"], r["시군구코드명"], r["읍면동"], r["주소"], r["개설일자"] or None, surgery, beds, is_registered, dept),
+                "insert into clinics values (?,?,?,?,?,?,?,?,?,?)",
+                (i, r["요양기관명"], n, r["종별코드명"], r["시군구코드명"], r["읍면동"], r["주소"], r["개설일자"] or None, is_registered, dept),
             )
             db.execute("insert into clinics_fts values (?, ?)", (i, n))
     return len(seoul)
@@ -215,7 +209,5 @@ class SqliteMl:
             departments=[r["main_dept"]] if r["main_dept"] else [],
             opened_on=date.fromisoformat(r["opened_on"]) if r["opened_on"] else None,
             is_registered=None if r["is_registered"] is None else bool(r["is_registered"]),
-            surgery_rooms=r["surgery_rooms"],
-            inpatient_beds=r["inpatient_beds"],
             ref_date=self._ref_date,
         )

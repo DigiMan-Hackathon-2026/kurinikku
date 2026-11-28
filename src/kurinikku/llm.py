@@ -8,7 +8,7 @@ import os
 
 from kurinikku._ml_contract import MatchCandidate
 from kurinikku.contracts import AdReading, Lang
-from kurinikku.reader import _post_json, message_text
+from kurinikku._http import message_text, post_json
 
 TIMEOUT_S = 10.0  # CLINIC_LLM_TIMEOUT. gemini-4-hydrogen 실측: 한글화 3초, 번역 9.5초
 LANG_NAMES = {"ja": "Japanese"}
@@ -35,7 +35,7 @@ Reply with one JSON object only: {{"name_ko": "...", "region_ko": "..." or null}
 
 
 class OpenAICompatLlm:
-    def __init__(self, api_key: str, model: str, base_url: str = "https://openrouter.ai/api/v1", timeout: float = TIMEOUT_S, post=_post_json):
+    def __init__(self, api_key: str, model: str, base_url: str = "https://openrouter.ai/api/v1", timeout: float = TIMEOUT_S, post=post_json):
         self._api_key, self._model, self._base_url, self._timeout, self._post = api_key, model, base_url.rstrip("/"), timeout, post
 
     @classmethod

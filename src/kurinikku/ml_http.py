@@ -13,7 +13,7 @@ from datetime import date
 
 from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
 from kurinikku.fallback import BELOW_CONFIRM, SqliteMl
-from kurinikku.reader import _post_json
+from kurinikku._http import post_json
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ REGISTERED = {"등록": True, "미등록": False}  # '확인필요' 등은 None 
 
 
 class HttpMlClient:
-    def __init__(self, url: str, index: SqliteMl, timeout: float = TIMEOUT_S, post=_post_json, koreanizer=None):
+    def __init__(self, url: str, index: SqliteMl, timeout: float = TIMEOUT_S, post=post_json, koreanizer=None):
         self._url, self._index, self._timeout, self._post = url.rstrip("/"), index, timeout, post
         self._koreanizer = koreanizer  # service.NameKoreanizer. 없으면 폴백도 원문으로만 찾는다
 

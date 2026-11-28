@@ -60,3 +60,12 @@ def test_openai_compat_from_env_requires_key_and_model(monkeypatch):
     monkeypatch.setenv("OPENROUTER_MODEL", "m")
     with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
         OpenAICompatAdReader.from_env()
+
+
+def test_message_text_strips_one_line_and_multi_line_fences():
+    from kurinikku._http import message_text
+
+    res = lambda t: {"choices": [{"message": {"content": t}}]}
+    assert message_text(res('```json{"a": 1}```')) == '{"a": 1}'
+    assert message_text(res('```json\n{"a": 1}\n```')) == '{"a": 1}'
+    assert message_text(res('{"a": 1}')) == '{"a": 1}'
