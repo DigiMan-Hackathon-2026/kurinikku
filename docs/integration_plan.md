@@ -1,0 +1,298 @@
+# clinic 모듈 메인 연동 인터페이스와 구현 계획
+
+작성일 2026-11-28. 결정된 사항은 다음과 같습니다.
+
+| 항목 | 결정 |
+|---|---|
+| 연결 방식 | ~~라이브러리 import~~ → **HTTP 서비스(FastAPI)**. 메인이 Node.js로 확인됨(2026-11-28). 7장 참고 |
+| 호출 방식 | 공개 메서드는 모두 `async` |
+| ML 폴백 | 공공데이터 CSV를 SQLite(FTS5 trigram)로 미리 빌드해 `MlClient`를 구현 |
+| LLM 후보 생성 | LLM은 재정렬만 맡고, 확인/후보/없음 판정은 지금처럼 점수 기반 `gate` |
+| 번역 | 고정 문구는 `templates_ja` 유지, 기관명·주소 같은 가변값만 LLM으로 번역. 실패하면 원문 표시 |
+| VLM 호출 위치 | 미정이어서 진입점을 두 개(이미지 / 피처) 둠 |
+
+## 1. 전체 흐름과 책임 경계
+
+```
+LINE 클라이언트(메인)                       clinic                                 데이터
+───────────────────                       ──────                                 ──────
+사진 업로드
+ └ 분류(클리닉/약품)  ← 메인 소관, clinic은 모름
+     │
+     ├─[A] identify_from_image(img) ──▶ VLM 읽기 ─┐
+     │                                            ├─▶ 이름 한국어화 ─▶ MlClient.match_clinic ─▶ ML 또는 SQLite 폴백
+     └─[B] identify_from_reading(r) ─────────────┘        (name_ko 없을 때만)        │
+                                                                          LLM 재정렬(CandidateRanker)
+                                                                                     │
+                                                                               gate(점수 3분기)
+     ◀──────────── ClinicResult(CANDIDATES: 버튼 / CONFIRMED: 카드 / NOT_FOUND / READ_FAILED / ERROR)
+후보 버튼 표시 → 사용자 선택(postback)
+     └ select(candidate_id, ad_name) ─▶ MlClient.get_clinic ─▶ Translator(가변값) ─▶ 카드 조립
+     ◀──────────── ClinicResult(CONFIRMED, card)
+안심 정보 카드(Flex) 렌더링 ← 메인 소관
+```
+
+clinic은 상태를 저장하지 않습니다. 후보를 고른 뒤 필요한 `ad_name`은 메인이 postback 데이터에 실어 다시 넘깁니다. LINE postback 데이터 한도는 300자이고, `candidate_id`(암호화요양기호, 약 80자)와 `ad_name`을 합쳐도 충분합니다.
+
+## 2. 공개 인터페이스 (메인이 쓰는 것)
+
+`clinic/__init__.py`가 내보내는 것은 이것뿐입니다.
+
+```python
+# clinic/contracts.py
+Lang = Literal["ja"]  # 다국어는 templates_<lang>.py 추가로 확장. 지금은 ja만
+
+class AdReading(BaseModel):          # reader.py에서 contracts.py로 옮겨 공개 계약이 됨
+    clinic_name: str | None          # 광고에 적힌 그대로. None → READ_FAILED
+    name_ko: str | None = None       # 한글 표기 추정(예: JK整形外科 → 제이케이성형외과). 없으면 clinic이 LLM으로 채움
+    region_hint: str | None = None
+    region_ko: str | None = None     # 지역의 한글 표기(江南 → 강남). 폴백 점수의 지역 비교에 씀
+    station_hint: str | None = None
+    treatment: str | None = None
+    ad_text: str = ""
+
+# ClinicStatus, Candidate, Fact, ClinicCard, ClinicResult: 지금 그대로 유지
+```
+
+```python
+# clinic/service.py
+class ClinicService:
+    @classmethod
+    def from_env(cls) -> "ClinicService": ...
+    # VLM: CLINIC_VLM=gemini|openrouter, LLM: CLINIC_LLM_*, ML: CLINIC_ML_FACTORY="pkg.mod:make"
+    # 없으면 SQLite 폴백(CLINIC_DB=data/clinics.db)
+
+    # [A] 메인이 이미지를 넘김 → clinic이 VLM 호출
+    async def identify_from_image(self, image: bytes, mime_type: str = "image/jpeg", lang: Lang = "ja") -> ClinicResult: ...
+
+    # [B] 메인이 VLM을 직접 호출해 피처를 넘김
+    async def identify_from_reading(self, reading: AdReading, lang: Lang = "ja") -> ClinicResult: ...
+
+    # 후보 버튼(postback)에서 고른 곳 → 번역된 확인 카드
+    async def select(self, candidate_id: str, ad_name: str | None = None, lang: Lang = "ja") -> ClinicResult: ...
+```
+
+두 진입점의 차이는 처음 `AdReading`을 누가 만드느냐뿐이고, 내부에서는 `identify_from_image`가 VLM을 호출한 뒤 `identify_from_reading`을 부릅니다. B안을 고르면 메인은 `clinic.reader.PROMPT`와 `AdReading` 스키마를 그대로 가져다 쓰면 됩니다. 프롬프트를 clinic이 소유하므로 A와 B의 읽기 품질이 같습니다.
+
+### 메인 측 사용 예
+
+```python
+svc = ClinicService.from_env()          # 앱 시작 시 한 번
+
+res = await svc.identify_from_image(img, "image/jpeg")
+match res.status:
+    case "confirmed":  reply_flex(res.card, ad_name=res.ad_name)
+    case "candidates": reply_quick_reply(res.question, res.candidates, postback=lambda c: f"clinic:{c.id}|{res.ad_name}")
+    case "not_found":  reply_flex(res.card)
+    case "read_failed": reply_text("병원 이름이 보이도록 다시 찍어 주세요")  # 되묻기
+    case "error":      reply_text("잠시 후 다시 시도해 주세요")
+
+# postback
+res = await svc.select(candidate_id, ad_name)
+```
+
+### 오류 계약
+
+공개 메서드는 예외를 던지지 않습니다. 실패는 모두 `ClinicResult.status`로 돌려줍니다.
+
+| 실패 지점 | 결과 |
+|---|---|
+| VLM 오류나 타임아웃 | `ERROR` |
+| 이름을 못 읽음 | `READ_FAILED` |
+| ML(폴백) 오류 | `ERROR` |
+| LLM 재정렬 실패 | 무시하고 점수 순서 그대로 진행 |
+| LLM 번역 실패 | 무시하고 한국어 원문으로 카드 생성 |
+| `select`에서 ID 없음 | `NOT_FOUND` |
+
+## 3. 내부 포트 (교체 가능한 부품)
+
+```python
+class ClinicAdReader(Protocol):       # 있음. Gemini / OpenAICompat
+    def read(self, image: bytes, mime_type: str) -> AdReading: ...
+
+class MlClient(Protocol):             # 있음(_ml_contract.py). ML 배포 시 이 구현만 교체
+    def match_clinic(self, name: str, region: str | None, station: str | None) -> MatchResult: ...
+    def get_clinic(self, clinic_id: str) -> ClinicRecord | None: ...
+
+class CandidateRanker(Protocol):      # 새로 추가
+    def rerank(self, reading: AdReading, candidates: list[MatchCandidate]) -> list[str]: ...  # id 순서
+
+class Translator(Protocol):           # 새로 추가
+    def translate(self, texts: dict[str, str], lang: Lang) -> dict[str, str]: ...  # 키별 일괄 번역
+
+class NameKoreanizer(Protocol):       # 새로 추가. name_ko가 없을 때만 호출
+    def to_korean(self, name: str, region: str | None) -> tuple[str | None, str | None]: ...  # (name_ko, region_ko)
+```
+
+포트는 동기로 두고, 서비스에서 `asyncio.to_thread`로 감쌉니다. 이미 있는 리더 두 개를 고치지 않아도 되고, 테스트용 fake도 단순해집니다. 비동기 클라이언트(`genai.Client.aio` 등)는 성능이 부족할 때 도입합니다.
+
+LLM 세 포트(재정렬·번역·한글화)는 OpenAI 호환 Chat Completions 구현체 하나(`clinic/llm.py`)가 모두 구현합니다. `reader._post_json`을 재사용하므로 새 의존성은 없습니다.
+
+### LLM 재정렬과 gate의 결합 규칙
+
+LLM 재정렬은 판정을 바꾸지 못하고, 확인을 후보로 낮추는 것만 할 수 있습니다.
+
+1. 검색 top-k(기본 5)를 LLM에 주고 id 순서만 받습니다. 입력에 없는 id는 버리고, 빠진 id는 점수 순서대로 뒤에 붙입니다.
+2. `gate`는 지금처럼 최고 p로 상태를 정합니다.
+3. `CONFIRMED`인데 LLM의 1위가 점수 1위와 다르면 `CANDIDATES`로 낮춥니다. 엉뚱한 곳을 '확인'으로 표시하는 일을 막기 위해서입니다.
+4. `CANDIDATES`일 때 보여 줄 3곳과 그 순서는 LLM 순서를 따릅니다.
+
+## 4. ML 폴백: SQLite
+
+### 빌드 (`scripts/build_index.py`, 한 번 실행해 `data/clinics.db` 생성)
+
+원본 CSV는 CP949 인코딩입니다. 빌드할 때 `encoding="cp949"`로 읽습니다.
+
+| 테이블 | 원천 | 키·조인 |
+|---|---|---|
+| `clinics` | 1.병원정보서비스 (서울만) | `id`=암호화요양기호, `name`, `name_norm`, 시군구, 읍면동, 주소, 종별, 개설일자 |
+| `departments` | 5.진료과목정보 | `id` → 과목, 전문의 수 |
+| `clinics.surgery_rooms`, `inpatient_beds` | 3.시설정보 | `id` 조인 |
+| `clinics.is_registered` | 외국인환자 유치기관 현황 | 기관 ID가 없어 `name_norm` + 지역 '서울'로 조인. 상태 '유지'만 True, 조인 실패면 NULL |
+| `clinics_fts` | FTS5 `tokenize='trigram'` on `name_norm` | |
+
+`name_norm`은 공백, 괄호 내용, 접미사(의원, 병원, 클리닉)를 제거하고 소문자로 바꾼 값입니다. 메타 테이블에 `ref_date=2026-09-01`을 기록합니다.
+
+### 질의 (`clinic/fallback.py: SqliteMl(MlClient)`)
+
+1. 검색어는 `name_ko`(없으면 `clinic_name`)를 정규화한 값입니다.
+2. FTS5 `MATCH`로 후보 최대 20곳을 가져옵니다. trigram은 3자 미만 검색어를 지원하지 않으므로, 그때는 `LIKE '%q%'`로 대신합니다.
+3. 후보마다 점수 p를 계산합니다(`score()`, 아래 5절).
+4. `MatchResult(match_source="code", model_version="sqlite-fallback-2026.9", thresholds=Thresholds(confirm=0.9))`를 돌려줍니다. 폴백의 p는 보정되지 않은 값이므로, 기준값은 `scripts/eval.py` 결과를 보고 다시 정합니다.
+
+`get_clinic(id)`는 `clinics`와 `departments`를 조인해 `ClinicRecord`를 만듭니다.
+
+## 5. 구현 순서
+
+각 단계는 테스트가 통과하는 상태로 끝냅니다. 2026-11-28 기준 4번 `score()`만 남았습니다. 나머지는 구현했고 68개 테스트가 통과합니다.
+
+인덱스 만들기: `uv run python scripts/build_index.py` (약 2초, 서울 19,932곳, 32MB). macOS는 한글 파일 이름을 NFD로 저장하므로 CSV를 찾을 때 이름을 NFC로 바꿔 비교합니다.
+
+1. **계약 정리**: `AdReading`을 `contracts.py`로 옮기고 `name_ko`를 추가합니다. `PROMPT`에서 `name_ko`도 추출하도록 하고, `Lang`을 정의합니다.
+2. **서비스 async화와 진입점 분리**: `identify_from_image`, `identify_from_reading`, `select`를 만듭니다. 기존 `handle_clinic_photo`와 `select_clinic`은 삭제합니다(아직 호출하는 곳이 없음). `tests/test_service.py`를 `pytest`의 `asyncio.run` 래핑으로 바꿉니다(pytest-asyncio 추가 없이).
+3. **SQLite 폴백**: `build_index.py`와 `fallback.py`를 만듭니다. 테스트는 CSV 3줄짜리 fixture로 메모리 DB를 빌드하고 `match_clinic`과 `get_clinic`을 확인합니다.
+4. **점수 함수 `score()`**: 아래 '직접 작성 부분'을 참고하세요.
+5. **LLM 포트**: `clinic/llm.py`에 재정렬·번역·한글화를 만들고, 3절의 결합 규칙을 `service`에 넣습니다. 테스트는 fake LLM으로 '확인을 후보로 낮춤'과 '실패하면 무시'를 확인합니다.
+6. **카드 번역**: `card.confirmed_card`가 번역된 값 dict를 받도록 합니다. `Fact.value` 중 기관명 독음과 주소만 번역 대상입니다.
+7. **`from_env` 팩토리**와 `scripts/eval.py`의 `--ml-factory`를 선택 사항으로 바꿔, 없으면 SQLite를 씁니다. 실제 샘플 16장으로 eval을 돌려 폴백 기준값을 정합니다.
+8. *(필요할 때)* `clinic/api.py` FastAPI 어댑터를 `optional-dependencies`로 추가합니다. 메인이 Python이 아니거나 배포를 분리해야 할 때 만듭니다.
+
+### 직접 작성 부분: 폴백 점수 `score()`
+
+```python
+# clinic/fallback.py
+def score(query_norm: str, cand_norm: str, region_hint: str | None, cand_district: str, cand_dong: str) -> float:
+    """0~1. gate가 이 값으로 확인/후보/없음을 가른다."""
+    # TODO: 이름 유사도(difflib.SequenceMatcher)와 지역 일치를 어떻게 섞을지
+```
+
+이 함수는 사실상 '언제 확인으로 표시하는가'를 정하는 판정 정책이라 직접 정하시는 게 좋습니다. 고려할 점은 다음과 같습니다.
+
+- 이름만 쓰면 '강남 ○○성형외과'와 '명동 ○○성형외과' 같은 지점을 구분하지 못합니다.
+- 지역을 가산점으로 넣으면 광고에 지역이 없을 때 점수가 깎여 확인으로 가기 어려워집니다.
+- 지역이 다르면 상한을 두는 방식(예: 확인 기준 미만으로 캡)이 가산점 방식보다 오판에 안전합니다.
+
+## 6. 열린 질문
+
+1. 후보 버튼 라벨(공식 한국어명·동)도 번역할지. 일본인 사용자가 한글 라벨로 고를 수 있는지가 관건입니다. 번역하면 확인 전에 LLM 호출이 한 번 늘어납니다.
+2. 응답 시간 예산. VLM 3초에 재정렬과 번역 LLM이 각각 1~2초씩 더해집니다. 웹훅에서 LINE 로딩 애니메이션을 쓸지는 메인이 정합니다.
+3. `ml` 저장소가 계약을 배포하면 `_ml_contract.py`를 지우고 import 경로만 바꿉니다. `SqliteMl`은 오프라인 개발과 eval용으로 남겨 둡니다.
+
+## 7. FastAPI 전환 (2026-11-28)
+
+메인(LINE 클라이언트)이 Node.js로 확인되어 import할 수 없습니다. 그래서 2장의 `ClinicService`를 그대로 두고, `clinic/api.py`가 같은 메서드를 1:1로 HTTP에 노출합니다. 도메인 로직은 바뀌지 않습니다.
+
+### 엔드포인트
+
+| 메서드·경로 | 요청 | 응답 | 대응 메서드 |
+|---|---|---|---|
+| `POST /v1/clinic/identify-image?lang=ja` | multipart, 필드 `image`(jpeg·png·webp, 10MB 이하) | `ClinicResult` | `identify_from_image` |
+| `POST /v1/clinic/identify-reading?lang=ja` | JSON `AdReading` | `ClinicResult` | `identify_from_reading` |
+| `POST /v1/clinic/select?lang=ja` | JSON `{candidate_id, ad_name}` | `ClinicResult` | `select` |
+| `GET /healthz` | | `{"status": "ok"}` | |
+
+### HTTP 오류 계약
+
+| 상황 | 응답 |
+|---|---|
+| 도메인 결과 | 항상 **200** + `ClinicResult`. 확인·후보·없음·되묻기·엔진 오류 모두 `status`로 구분(2장 오류 계약 그대로) |
+| 토큰 불일치 | 401 |
+| 이미지 10MB 초과 | 413 |
+| 이미지 형식 아님 | 415 |
+| 요청 형식 오류 | 422 (FastAPI 기본) |
+
+Node는 HTTP 상태가 200이 아니면 '잠시 후 다시' 안내로 처리하면 됩니다. 도메인 분기는 `status`만 보면 됩니다.
+
+### 결정 사항
+
+- **인증**: 서버 간 호출이므로 공유 토큰을 `Authorization: Bearer $CLINIC_API_TOKEN`으로 보냅니다. `CLINIC_API_TOKEN`이 비어 있으면 인증을 끄고(로컬 개발용) 시작할 때 경고 로그를 남깁니다.
+- **진입점**: 이제 **A(이미지 전달)를 권장**합니다. VLM 프롬프트와 `AdReading` 스키마가 Python에 있으므로, B를 쓰면 Node가 프롬프트를 복제해야 합니다. B 엔드포인트는 열어 두되 기본 경로는 A입니다.
+- **수명 주기**: FastAPI `lifespan`에서 `ClinicService.from_env()`를 한 번 만듭니다. SQLite 읽기 전용 연결은 스레드 간에 공유합니다.
+- **실행**: `uv run --env-file .env uvicorn clinic.api:app --host 0.0.0.0 --port 8000`. 처리 시간 대부분이 외부 API 대기(스레드)라 워커 하나로 충분합니다.
+- **타임아웃**: `CLINIC_VLM_TIMEOUT`(기본 3초)과 `CLINIC_LLM_TIMEOUT`(호출마다, 기본 10초)으로 조절합니다. Node 클라이언트 타임아웃은 실측을 보고 정합니다(아래).
+- **모듈 이름**: `clinic.http`는 패키지 폴더 안에서 스크립트를 돌리면 표준 라이브러리 `http`(urllib이 씀)를 가리므로 `clinic.api`로 지었습니다.
+- **Node 타입**: `uv run python scripts/export_openapi.py`가 `docs/openapi.json`을 씁니다. Node는 `npx openapi-typescript docs/openapi.json -o clinic.d.ts`로 타입을 만듭니다.
+- **의존성**: `fastapi`, `uvicorn`, `python-multipart`는 런타임 의존성으로, `httpx`(TestClient용)는 dev 의존성으로 추가합니다.
+- **제외**: Dockerfile, 요청 수 제한, CORS(서버 간 호출이라 불필요)는 배포 환경이 정해질 때 추가합니다.
+
+### Node 측 사용 예 (Node 18+, 내장 fetch)
+
+```js
+const CLINIC = process.env.CLINIC_URL; // 예: http://clinic:8000
+const auth = { Authorization: `Bearer ${process.env.CLINIC_API_TOKEN}` };
+
+async function identifyClinic(imageBuffer, mime = "image/jpeg") {
+  const form = new FormData();
+  form.append("image", new Blob([imageBuffer], { type: mime }), "ad.jpg");
+  const res = await fetch(`${CLINIC}/v1/clinic/identify-image`, {
+    method: "POST", headers: auth, body: form, signal: AbortSignal.timeout(45000),
+  });
+  if (!res.ok) throw new Error(`clinic ${res.status}`);
+  return res.json(); // ClinicResult
+}
+
+async function selectClinic(candidateId, adName) {
+  const res = await fetch(`${CLINIC}/v1/clinic/select`, {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ candidate_id: candidateId, ad_name: adName }),
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!res.ok) throw new Error(`clinic ${res.status}`);
+  return res.json();
+}
+
+// 후보 버튼 postback 데이터(300자 한도): new URLSearchParams({ a: "clinic", id: c.id, ad: result.ad_name ?? "" }).toString()
+```
+
+### 구현 순서
+
+1. 의존성을 추가하고 `clinic/api.py`를 만듭니다(`create_app(service)` 팩토리와 모듈 수준 `app`).
+2. 4장의 `score()`를 구현합니다. 위임받아 '지역이 다르면 확인 기준 미만으로 상한' 정책을 씁니다(아래).
+3. TestClient 테스트(인증, 413/415, 세 엔드포인트, 오류 시 200+`error`)와 `export_openapi.py`를 추가합니다.
+4. uvicorn을 실제로 띄워 실제 DB로 확인합니다.
+5. README와 `.env.example`을 갱신합니다.
+
+### `score()` 정책 (위임받아 결정)
+
+확인으로 표시되려면 세 조건을 모두 만족해야 합니다. 하나라도 어긋나면 점수를 0.89(확인 기준 0.9 바로 아래)로 묶어, 후보로만 보여 주고 사용자가 고르게 합니다.
+
+1. 정규화한 이름이 **정확히 같아야** 합니다. 유사도만 높은 경우(드림 / 두드림)는 확인하지 않습니다. 명단에 없는 곳을 비슷한 이름의 다른 곳으로 확인하는 오판을 막기 위해서입니다.
+2. 광고에 지역이 있으면, 후보의 구·동에 그 지역이 들어 있어야 합니다. '서울' 같은 넓은 지역과 끝의 '역'은 비교 전에 뗍니다.
+3. 확인 기준을 넘는 후보가 **둘 이상**이면(같은 이름의 지점들) 모두 낮춥니다. 이 조건은 후보끼리 비교해야 하므로 `score()` 대신 `SqliteMl.match_clinic`에서 처리합니다.
+
+ponytail: 지역 비교는 문자열 포함 여부만 봅니다. '강남역'은 서초구에도 걸치는 식으로 생활권과 행정구역이 어긋나면 후보로 떨어집니다. 이 경우 오판이 아니라 사용자에게 한 번 더 묻는 쪽으로 실패하므로 안전합니다. 정확도가 부족하면 역-좌표 데이터로 바꿉니다.
+
+### 실측 (2026-11-28, 로컬 uvicorn + 실제 DB + OpenRouter `google/gemini-4-hydrogen`을 VLM·LLM 공용으로)
+
+| 호출 | 결과 | 걸린 시간 |
+|---|---|---|
+| `identify-image` (샘플 광고 1장: `id`, `明洞`) | `candidates`: 1위 명동아이디의원・남대문로2가 (LLM 재정렬로 지역이 맞는 곳이 1위) | **22.1초** |
+| `select` (1위 후보) | `confirmed`, 기관명·주소가 일본어로 덧붙은 카드 | **13.7초** (거의 번역) |
+| LLM 단독 | 한글화 3.0~3.2초, 번역 9.5초 | |
+
+이 모델은 클리닉 흐름에 너무 느립니다. 첫 시도에서 3초 타임아웃으로 한글화가 실패했고, 설계대로 원문 검색으로 넘어가 `not_found`가 나왔습니다. 그래서 다음과 같이 정리합니다.
+
+- **LLM은 빠른 텍스트 모델로 분리**: `OPENROUTER_LLM_MODEL`에 빠른 모델을 지정하는 것이 우선입니다. 재정렬과 번역은 이미지가 필요 없습니다. 모델을 바꾼 뒤 `scripts/eval.py`로 다시 잽니다.
+- **Node 측**: 사진을 받으면 즉시 LINE 로딩 애니메이션(`POST /v2/bot/chat/loading/start`, 최대 60초)을 띄우고, 클라이언트 타임아웃은 45초로 둡니다. reply token이 만료되면 push 메시지로 대체합니다.
+- 진입점 A에서는 VLM이 `name_ko`를 함께 뽑으므로 한글화 LLM 호출이 생략됩니다. 그래서 A의 LLM 호출은 재정렬과 번역 두 번뿐입니다.
+- 카드의 '개설 확인' 줄 앞부분(종별·구, 예: `의원・중구`)은 아직 한국어입니다. 번역 대상(`TRANSLATED`)에 넣거나 템플릿 사전에 추가할지는 남은 과제입니다.
