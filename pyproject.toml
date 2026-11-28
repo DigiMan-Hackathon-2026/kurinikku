@@ -8,8 +8,11 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.165.0",
     "google-genai>=3.6.1",
     "pydantic>=2",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.54.0",
 ]
 
 [build-system]
@@ -18,6 +21,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pytest>=9.2.0",
 ]
 
