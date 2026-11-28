@@ -85,9 +85,9 @@ docker compose up --build               # clinic: 127.0.0.1:8000, ML: 127.0.0.1:
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | | VLM(사진 읽기) |
 | `OPENROUTER_LLM_MODEL` | `OPENROUTER_MODEL` | 번역·한글화 LLM. 권장 `anthropic/claude-haiku-5.5` |
 | `CLINIC_ML_URL` | | ML 서버 주소(compose는 `http://ml:8101`). 없으면 SQLite 폴백만 씁니다. 한글 이름 변환 LLM은 폴백으로 갈 때만 부릅니다 |
-| `CLINIC_LLM_RERANK` | `false` | `true`면 '후보' 버튼 순서를 LLM이 다시 정합니다(약 9~10초 추가) |
-| `CLINIC_LLM_TRANSLATE` | `true` | `false`면 카드의 이름·주소 번역을 끕니다(한국어 원문만, 약 2~3초 절약) |
-| `CLINIC_VLM_TIMEOUT` | `3` | OpenRouter 사진 인식 제한(초). Gemini 사진 인식은 18초입니다. |
+| `CLINIC_LLM_RERANK` | `false` | `true`면 '후보' 버튼 순서를 LLM이 다시 정합니다(Haiku 5.5 기준 약 3.5초 추가) |
+| `CLINIC_LLM_TRANSLATE` | `true` | `false`면 카드의 이름·주소 번역을 끕니다(한국어 원문만, 약 4.5초 절약) |
+| `CLINIC_VLM_TIMEOUT` | `3` | OpenRouter 사진 인식 제한(초). 현재 VLM은 사진 한 장에 보통 4~10초, 길면 30초 이상 걸립니다(compose는 30). Gemini 사진 인식은 18초입니다. |
 | `CLINIC_LLM_TIMEOUT`, `CLINIC_ML_TIMEOUT` | `10`, `3` | 초 |
 | `CLINIC_DB` | `data/clinics.db` | SQLite 명단 |
 | `CLINIC_API_TOKEN` | (비움) | 공유 토큰. 비우면 인증 끔(프로토타입, D22) |
@@ -96,11 +96,15 @@ docker compose up --build               # clinic: 127.0.0.1:8000, ML: 127.0.0.1:
 
 | 구성 | 틀린 확인 | 1위 정답 | 확인 |
 |---|---|---|---|
-| SQLite 폴백 | 0 | 12/12 | 5/12 |
+| SQLite 폴백 (2026-11-28 재측정, LLM Haiku 5.5) | 0 | 8/12 | 5/12 |
 | ML v1.0.0 | 0 | 11/12 | 7/12 |
 | ML v1.2.0 | 0 | 7/12 | 6/12 |
 
-위 표는 v1.2.0 당시 평가입니다. v1.2.0에서는 '되묻기'가 늘어 16장 중 9장이 '확인하지 못함'이었습니다. 자세한 수치는 [docs/integration_plan.md 12장](docs/integration_plan.md)을 보세요.
+ML 두 줄은 각 버전 당시 평가이고, 지금 고정한 v1.2.1은 아직 평가하지 않았습니다. v1.2.0에서는 '되묻기'가 늘어 16장 중 9장이 '확인하지 못함'이었습니다. 자세한 수치는 [docs/integration_plan.md 12장](docs/integration_plan.md)을 보세요.
+
+- 같은 사진도 VLM이 매번 조금씩 다르게 읽어 1위 정답은 실행마다 흔들립니다(SQLite 폴백: 12 → 9 → 8/12). 틀린 확인 0과 확인 5/12는 매번 같았습니다.
+- 처리 시간(사진 한 장, VLM + 한글화 + 번역): 중앙값 약 8초, 최소 4초, 최대 37초.
+- LLM 단계별 중앙값(Haiku 5.5): 한글화 1.1초, 재정렬 3.5초, 번역 4.5초. 이전 hydrogen은 2.5·6.5·11.2초였고, 번역이 기본 타임아웃(10초)을 넘어 건너뛰어지곤 했습니다.
 
 ## 프로젝트 구조
 

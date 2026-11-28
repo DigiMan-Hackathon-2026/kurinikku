@@ -54,7 +54,7 @@ class ClinicService:
         ML 서버를 쓸 때도 SQLite(CLINIC_DB)는 카드 자료와 폴백에 필요하다.
 
         LLM은 OPENROUTER_API_KEY와 OPENROUTER_LLM_MODEL(없으면 OPENROUTER_MODEL)이 있을 때만 켠다.
-        후보 재정렬은 그중에서도 CLINIC_LLM_RERANK=true일 때만 한다(D25, 기본 끔: 약 5~9초 걸림).
+        후보 재정렬은 그중에서도 CLINIC_LLM_RERANK=true일 때만 한다(D25, 기본 끔: Haiku 5.5 약 3.5초).
         이름·주소 번역은 CLINIC_LLM_TRANSLATE=false면 끈다(D28, 기본 켬). 끄면 카드는 한국어 원문만.
         한글화는 ML 서버를 쓰면 SQLite 폴백으로 갈 때만 한다(ML은 원문을 받음, D28).
         진입점 B만 쓰는 메인은 with_reader=False로 VLM 설정 없이 만든다.
@@ -80,6 +80,11 @@ class ClinicService:
                 koreanizer = None  # 한글화는 HttpMlClient가 폴백할 때만
         rerank = os.environ.get("CLINIC_LLM_RERANK", "").strip().lower() == "true"
         translate = os.environ.get("CLINIC_LLM_TRANSLATE", "").strip().lower() != "false"
+        # 시작할 때 실제로 쓰는 모델을 남긴다. OPENROUTER_LLM_MODEL이 빠지면 LLM이 VLM 모델로 조용히 대체된 일이 있었다
+        log.info(
+            "clinic 시작 VLM=%s LLM=%s ML=%s rerank=%s translate=%s",
+            getattr(reader, "_model", None), getattr(llm, "_model", None), type(ml).__name__, rerank, translate and llm is not None,
+        )
         return cls(reader, ml, ranker=llm if rerank else None, translator=llm if translate else None, koreanizer=koreanizer)
 
     async def identify_from_image(self, image: bytes, mime_type: str = "image/jpeg", lang: Lang = "ja") -> ClinicResult:

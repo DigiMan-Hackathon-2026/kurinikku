@@ -235,3 +235,14 @@ def test_each_decision_is_logged_without_the_ad_text(caplog):
         run(svc.identify_from_image(b"img"))
     line = next(r.getMessage() for r in caplog.records if "판정" in r.getMessage())
     assert "status=confirmed" in line and "verdict=confirm" in line and "デイビュー" not in line
+
+
+def test_startup_logs_the_models_in_use(monkeypatch, caplog):
+    monkeypatch.setenv("CLINIC_ML_FACTORY", "fakes:FakeMl")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_MODEL", "vlm-x")
+    monkeypatch.setenv("OPENROUTER_LLM_MODEL", "llm-y")
+    with caplog.at_level("INFO", logger="kurinikku.service"):
+        ClinicService.from_env(with_reader=True)
+    line = next(r.getMessage() for r in caplog.records if "시작" in r.getMessage())
+    assert "VLM=vlm-x" in line and "LLM=llm-y" in line and "ML=FakeMl" in line

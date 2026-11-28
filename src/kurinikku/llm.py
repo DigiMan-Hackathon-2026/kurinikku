@@ -10,7 +10,7 @@ from kurinikku._ml_contract import MatchCandidate
 from kurinikku.contracts import AdReading, Lang
 from kurinikku._http import message_text, post_json
 
-TIMEOUT_S = 10.0  # CLINIC_LLM_TIMEOUT. gemini-4-hydrogen 실측: 한글화 3초, 번역 9.5초
+TIMEOUT_S = 10.0  # CLINIC_LLM_TIMEOUT. 실측 중앙값 Haiku 5.5: 한글화 1.1·재정렬 3.5·번역 4.5초 (hydrogen: 2.5·6.5·11.2초, 번역이 10초를 넘음)
 LANG_NAMES = {"ja": "Japanese"}
 
 RERANK_PROMPT = """You match a clinic advertisement to Korean official clinic records.
