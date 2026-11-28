@@ -12,7 +12,7 @@ FROM --platform=linux/amd64 python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir "huggingface_hub[cli]==2.5.0"
 
-ARG ML_REVISION=c8c257d41ebb9def6f0d1ef42aa182b00bc1a3c9  # v1.2.0 (병원 v1.1: 영문 약자 별칭, 확인 기준 0.93)
+ARG ML_REVISION=272c0a1905d2b4d22519f5ec9eba1d8931eaf8b5  # v1.2.1
 RUN --mount=type=secret,id=hf_token,required=true \
     HF_TOKEN="$(cat /run/secrets/hf_token)" hf download chikumyeon-team/chikumyeon-matching \
         --revision "$ML_REVISION" --local-dir /ml >/dev/null \

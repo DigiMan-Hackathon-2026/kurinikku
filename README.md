@@ -100,7 +100,7 @@ docker compose up --build               # clinic: 127.0.0.1:8000, ML: 127.0.0.1:
 | ML v1.0.0 | 0 | 11/12 | 7/12 |
 | ML v1.2.0 | 0 | 7/12 | 6/12 |
 
-v1.2.0은 1위 정답률이 좋아졌지만 '되묻기'가 늘어, 지금 규칙(되묻기 → 확인하지 못함)에서는 16장 중 9장이 '확인하지 못함'입니다. 자세한 수치는 [docs/integration_plan.md 12장](docs/integration_plan.md)을 보세요.
+위 표는 v1.2.0 당시 평가입니다. v1.2.0에서는 '되묻기'가 늘어 16장 중 9장이 '확인하지 못함'이었습니다. 자세한 수치는 [docs/integration_plan.md 12장](docs/integration_plan.md)을 보세요.
 
 ## 프로젝트 구조
 
@@ -115,7 +115,7 @@ src/kurinikku/
   llm.py          번역·한글화·재정렬 LLM
   card.py         안심 정보 카드 조립
   templates_ja.py 카드 일본어 고정 문구
-ml/Dockerfile     ML 서버 이미지(chikumyeon-matching v1.2.0 고정, amd64, 포트 8101)
+ml/Dockerfile     ML 서버 이미지(chikumyeon-matching v1.2.1 고정, amd64, 포트 8101)
 compose.yml       clinic + ML 로컬 실행
 ```
 
