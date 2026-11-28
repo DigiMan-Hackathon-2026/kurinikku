@@ -221,3 +221,17 @@ def test_with_ml_server_koreanize_moves_into_the_fallback(monkeypatch, tmp_path)
     monkeypatch.setenv("OPENROUTER_MODEL", "m")
     svc = ClinicService.from_env(with_reader=False)
     assert svc._koreanizer is None and svc._ml._koreanizer is not None
+
+
+def test_rerank_drops_unknown_and_duplicate_ids_and_keeps_the_rest():
+    llm = FakeLlm(order=["C3", "ZZ", "C3", "C1"])
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, 0.4, verdict="candidates")), llm=llm)
+    assert [c.id for c in run(svc.identify_from_image(b"img")).candidates] == ["C3", "C1", "C2"]
+
+
+def test_each_decision_is_logged_without_the_ad_text(caplog):
+    svc, _ = service(ml=FakeMl(match(0.97, verdict="confirm")))
+    with caplog.at_level("INFO", logger="kurinikku.service"):
+        run(svc.identify_from_image(b"img"))
+    line = next(r.getMessage() for r in caplog.records if "판정" in r.getMessage())
+    assert "status=confirmed" in line and "verdict=confirm" in line and "デイビュー" not in line

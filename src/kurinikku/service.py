@@ -4,7 +4,10 @@ import asyncio
 import importlib
 import logging
 import os
+import time
 from typing import Protocol
+
+from pydantic import ValidationError
 
 from kurinikku import templates_ja as ja
 from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, MlClient
@@ -85,6 +88,10 @@ class ClinicService:
             if self._reader is None:
                 raise RuntimeError("reader 없이 만든 ClinicService (with_reader=False)")
             reading = await asyncio.to_thread(self._reader.read, image, mime_type)
+        except ValidationError as e:
+            # pydantic 오류 문구에는 VLM이 읽은 광고 글자(input_value)가 들어 있다. 종류와 개수만 남긴다
+            log.error("clinic 글자 인식 응답 형식 오류: %d건", e.error_count())
+            return ClinicResult(status=ClinicStatus.ERROR)
         except Exception:
             log.exception("clinic 글자 인식 실패")
             return ClinicResult(status=ClinicStatus.ERROR)
@@ -111,12 +118,14 @@ class ClinicService:
                 record = next((c.record for c in match.candidates if c.id == candidate_id), None)
             except Exception:
                 log.warning("clinic 선택 재조회 실패, 명단에서 찾음", exc_info=True)
+        source = "ml" if record is not None else "index"
         if record is None:
             try:
                 record = await asyncio.to_thread(self._ml.get_clinic, candidate_id)
             except Exception:
                 log.exception("clinic 후보 조회 실패")
                 return ClinicResult(status=ClinicStatus.ERROR)
+        log.info("clinic 선택 source=%s found=%s", source, record is not None)  # index면 카드 기준일·등록 의미가 ML과 다르다
         if record is None:
             return ClinicResult(status=ClinicStatus.NOT_FOUND, ad_name=ad_name, card=not_found_card())
         return await self._confirmed(record, ad_name, lang)
@@ -128,12 +137,19 @@ class ClinicService:
 
     async def _decide(self, reading: AdReading, lang: Lang) -> ClinicResult:
         ad_name = reading.clinic_name
+        start = time.perf_counter()
         try:
             match = await self._match(reading)
         except Exception:
             log.exception("clinic 매칭 실패")
             return ClinicResult(status=ClinicStatus.ERROR)
         status, picked = gate(match)
+        # 요청마다 한 줄: 데모에서 결과가 이상할 때 ML·폴백·LLM 중 어디였는지 가린다. 광고 글자는 남기지 않는다(ML README)
+        log.info(
+            "clinic 판정 status=%s verdict=%s source=%s model=%s top_p=%.3f n=%d match_ms=%d",
+            status, match.verdict, match.match_source, match.model_version,
+            match.candidates[0].p if match.candidates else 0.0, len(picked), (time.perf_counter() - start) * 1000,
+        )
         if status is ClinicStatus.CONFIRMED:
             return await self._confirmed(picked[0].record, ad_name, lang)
         if status is ClinicStatus.CANDIDATES:

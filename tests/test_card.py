@@ -93,3 +93,10 @@ def test_future_or_placeholder_opening_date_is_no_info(opened):
 
 def test_empty_address_is_no_info():
     assert confirmed_card(record().model_copy(update={"address": " "}), today=TODAY).facts[1].value == ja.NO_INFO
+
+
+def test_long_button_label_keeps_the_branch_and_fits():
+    from kurinikku.card import LABEL_MAX, fit
+
+    label = fit("아주아주아주긴이름의성형외과의원", "도산대로 118")
+    assert len(label) <= LABEL_MAX and label.endswith("・도산대로 118") and "…" in label

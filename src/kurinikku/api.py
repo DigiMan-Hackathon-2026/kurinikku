@@ -79,6 +79,7 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")  # 판정 로그(INFO). 이미 설정돼 있으면 그대로
         app.state.service = service or ClinicService.from_env()
         if not token:
             log.warning("CLINIC_API_TOKEN 없음: 인증 없이 동작 (로컬 개발용)")
@@ -88,9 +89,12 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
         return request.app.state.service
 
     Svc = Annotated[ClinicService, Depends(svc)]
-    v1 = APIRouter(prefix="/v1/clinic")  # 인증·본문 크기는 Guard가 본문을 읽기 전에 처리
+    # 인증·본문 크기는 Guard가 본문을 읽기 전에 처리한다. 그 응답들을 스키마에도 적는다(메인의 타입 생성용)
+    errors = {400: {"description": "잘못된 Content-Length"}, 401: {"description": "토큰 없음·불일치 (CLINIC_API_TOKEN 설정 시)"},
+              413: {"description": "본문이 너무 큼 (사진 10MB, JSON 64KB)"}}
+    v1 = APIRouter(prefix="/v1/clinic", responses=errors)
 
-    @v1.post("/identify-image")
+    @v1.post("/identify-image", responses={415: {"description": "jpeg·png·webp가 아님"}})
     async def identify_image(service: Svc, image: Annotated[UploadFile, File()], lang: Lang = "ja") -> ClinicResult:
         """[A] 광고 사진 → VLM 읽기 → 매칭 → 판정. 권장 경로."""
         if image.content_type not in IMAGE_TYPES:
@@ -110,7 +114,23 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
         """후보·지점 버튼 → 번역된 확인 카드."""
         return await service.select(body.candidate_id, body.reading, lang)
 
+    security = [{"bearer": []}]
     app = FastAPI(title="DigiMan clinic", version="1.0.0", lifespan=lifespan)
+
+    def openapi():  # Guard가 인증하므로 라우트에 Depends가 없다. 스키마에만 Bearer를 적는다
+        if not app.openapi_schema:
+            from fastapi.openapi.utils import get_openapi
+
+            schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+            schema.setdefault("components", {})["securitySchemes"] = {"bearer": {"type": "http", "scheme": "bearer"}}
+            for path, ops in schema["paths"].items():
+                if path not in PUBLIC_PATHS:
+                    for op in ops.values():
+                        op["security"] = security
+            app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = openapi
     app.include_router(v1)
     app.add_middleware(Guard, expected=f"Bearer {token}".encode() if token else None)
 

@@ -31,7 +31,9 @@
 | 2-5 | 주소가 비면 카드 주소 칸이 빈칸 (`ml_http.py` `_record`, `card.py`) | 빈 주소는 `NO_INFO`, 이름이 빈 행은 1-1에서 버림 |
 | 2-6 | 입력 길이 제한이 없어 큰 `clinic_name`이 ML·LLM 프롬프트로 그대로 간다 (`contracts.py`, `api.py` `SelectRequest`) | `Field(max_length=…)`: 이름·지역 200, `ad_text` 5000, `candidate_id` 64 |
 
-## 3단계. 관측·정리
+## 3단계. 관측·정리 (완료)
+
+판정 로그가 보이도록 앱 시작 시 `logging.basicConfig(INFO)`를 둔다(uvicorn은 자기 로거만 설정). 시설정보(수술실·병상)를 빼면서 명단 생성은 시설정보 CSV를 더는 읽지 않는다.
 
 | # | 할 일 |
 |---|---|

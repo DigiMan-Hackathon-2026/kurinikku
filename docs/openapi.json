@@ -44,6 +44,18 @@
               }
             }
           },
+          "400": {
+            "description": "잘못된 Content-Length"
+          },
+          "401": {
+            "description": "토큰 없음·불일치 (CLINIC_API_TOKEN 설정 시)"
+          },
+          "413": {
+            "description": "본문이 너무 큼 (사진 10MB, JSON 64KB)"
+          },
+          "415": {
+            "description": "jpeg·png·webp가 아님"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -54,7 +66,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/v1/clinic/identify-reading": {
@@ -96,6 +113,15 @@
               }
             }
           },
+          "400": {
+            "description": "잘못된 Content-Length"
+          },
+          "401": {
+            "description": "토큰 없음·불일치 (CLINIC_API_TOKEN 설정 시)"
+          },
+          "413": {
+            "description": "본문이 너무 큼 (사진 10MB, JSON 64KB)"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -106,7 +132,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/v1/clinic/select": {
@@ -148,6 +179,15 @@
               }
             }
           },
+          "400": {
+            "description": "잘못된 Content-Length"
+          },
+          "401": {
+            "description": "토큰 없음·불일치 (CLINIC_API_TOKEN 설정 시)"
+          },
+          "413": {
+            "description": "본문이 너무 큼 (사진 10MB, JSON 64KB)"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -158,7 +198,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/healthz": {
@@ -658,6 +703,12 @@
           "type"
         ],
         "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
       }
     }
   }

@@ -14,6 +14,7 @@ services:
       secrets: [hf_token]
     # line-agent도 같은 ML 서버를 직접 부른다(ANSIM_MATCHING_URL=http://127.0.0.1:8101). 이 컴퓨터에서만 연다
     ports: ["127.0.0.1:8101:8101"]
+    restart: unless-stopped
   clinic:
     build: .
     env_file: .env
@@ -22,9 +23,11 @@ services:
       CLINIC_VLM_TIMEOUT: "30"  # 현재 VLM은 3초 안에 응답하지 못한다(D12)
     # 인증이 없으므로 이 컴퓨터에서만 열린다. 다른 호스트의 Node가 불러야 하면 인증(CLINIC_API_TOKEN)을 켜고 바꾼다
     ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+    # ML이 아직(또는 계속) 건강하지 않아도 clinic은 뜬다. 그동안 HttpMlClient가 SQLite 폴백으로 판정한다
     depends_on:
       ml:
-        condition: service_healthy
+        condition: service_started
 
 secrets:
   hf_token:
