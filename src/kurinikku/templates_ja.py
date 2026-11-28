@@ -4,7 +4,7 @@
 """
 
 TITLE_NOT_FOUND = "確認できませんでした"  # 확인하지 못했습니다
-CANDIDATE_QUESTION = "どちらのクリニックですか？"  # 이 중 어느 곳인가요?
+VERIFY_QUESTION = "こちらのクリニックですか？"  # 이 클리닉이 맞나요? (はい/いいえ)
 BRANCH_QUESTION = "どちらの店舗ですか？"  # 어느 지점인가요? (체인은 확실하고 지점을 모를 때)
 
 FACT_REGISTERED = "外国人患者誘致機関の登録"  # 유치기관 등록

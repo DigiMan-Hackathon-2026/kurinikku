@@ -4,6 +4,7 @@ import asyncio
 import importlib
 import logging
 import os
+from collections.abc import Collection
 from typing import Protocol
 
 from kurinikku import templates_ja as ja
@@ -16,6 +17,7 @@ from kurinikku.reader import TIMEOUT_MS, ClinicAdReader
 log = logging.getLogger(__name__)
 
 RERANK_K = 5  # LLM 재정렬에 넘길 검색 상위 개수
+MAX_ASKS = 3  # 'いいえ'를 이만큼 받으면 '확인하지 못했습니다' (1위 + 다음 두 곳)
 
 
 class CandidateRanker(Protocol):
@@ -85,37 +87,69 @@ class ClinicService:
         return await self.identify_from_reading(reading, lang)
 
     async def identify_from_reading(self, reading: AdReading, lang: Lang = "ja") -> ClinicResult:
-        """[B] 메인이 VLM을 직접 불러 피처를 넘김."""
-        ad_name = (reading.clinic_name or "").strip() or None
-        if ad_name is None:
+        """[B] 메인이 VLM을 직접 불러 피처를 넘김. 확인이면 카드, 후보면 1위를 묻고(VERIFY), 브랜드 확인이면 지점을 고르게 한다."""
+        if not (reading.clinic_name or "").strip():
             return ClinicResult(status=ClinicStatus.READ_FAILED)
         reading = await self._koreanize(reading)
+        return await self._decide(reading, (), lang)
+
+    async def reject(self, reading: AdReading, rejected_ids: list[str], lang: Lang = "ja") -> ClinicResult:
+        """사용자가 'いいえ'라고 한 곳들을 빼고 다시 판정한다. 이때만 LLM이 남은 후보를 재정렬한다(D23).
+
+        reading과 rejected_ids는 메인이 보관했다가 넘긴다. MAX_ASKS번 거절하면 '확인하지 못했습니다'.
+        """
+        if not (reading.clinic_name or "").strip():
+            return ClinicResult(status=ClinicStatus.READ_FAILED)
+        if len(rejected_ids) >= MAX_ASKS:
+            return ClinicResult(status=ClinicStatus.NOT_FOUND, ad_name=reading.clinic_name, card=not_found_card())
+        return await self._decide(reading, rejected_ids, lang)
+
+    async def select(self, candidate_id: str, reading: AdReading | None = None, lang: Lang = "ja") -> ClinicResult:
+        """'はい'나 지점 버튼으로 고른 곳의 카드.
+
+        카드는 ML 응답으로 만든다(D23). ML에 id 조회가 없으므로 메인이 돌려준 reading으로 한 번 더 찾아 그 id의 행을 쓴다
+        (모델이 결정적이라 같은 결과, 약 0.03초). 없으면(폴백에서 나온 후보 등) 우리 명단에서 찾는다.
+        """
+        ad_name = reading.clinic_name if reading else None
+        record = None
+        if reading is not None and (ad_name or "").strip():
+            try:
+                match = await self._match(reading)
+                record = next((c.record for c in match.candidates if c.id == candidate_id), None)
+            except Exception:
+                log.warning("clinic 선택 재조회 실패, 명단에서 찾음", exc_info=True)
+        if record is None:
+            try:
+                record = await asyncio.to_thread(self._ml.get_clinic, candidate_id)
+            except Exception:
+                log.exception("clinic 후보 조회 실패")
+                return ClinicResult(status=ClinicStatus.ERROR)
+        if record is None:
+            return ClinicResult(status=ClinicStatus.NOT_FOUND, ad_name=ad_name, card=not_found_card())
+        return await self._confirmed(record, ad_name, lang)
+
+    async def _match(self, reading: AdReading) -> MatchResult:
+        return await asyncio.to_thread(
+            self._ml.match_clinic, reading.clinic_name, reading.region_hint, reading.station_hint, reading.name_ko, reading.region_ko
+        )
+
+    async def _decide(self, reading: AdReading, rejected: Collection[str], lang: Lang) -> ClinicResult:
+        ad_name = reading.clinic_name
         try:
-            match = await asyncio.to_thread(
-                self._ml.match_clinic, ad_name, reading.region_hint, reading.station_hint, reading.name_ko, reading.region_ko
-            )
+            match = await self._match(reading)
         except Exception:
             log.exception("clinic 매칭 실패")
             return ClinicResult(status=ClinicStatus.ERROR)
-
-        status, picked = gate(match, await self._rerank(reading, match))
+        status, picked = gate(match, rejected)
         if status is ClinicStatus.CONFIRMED:
             return await self._confirmed(picked[0].record, ad_name, lang)
-        if status is ClinicStatus.CANDIDATES:
-            question = ja.BRANCH_QUESTION if match.verdict == "brand_confirm" else ja.CANDIDATE_QUESTION
-            return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=question)
+        if status is ClinicStatus.CANDIDATES:  # 브랜드 확인: 지점 고르기
+            return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=ja.BRANCH_QUESTION, reading=reading)
+        if status is ClinicStatus.VERIFY:
+            if rejected:  # 첫 질문은 ML 1위 그대로, 거절한 뒤에만 LLM이 남은 후보를 다시 줄 세운다
+                picked = await self._rerank(reading, picked)
+            return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked[:1]), question=ja.VERIFY_QUESTION, reading=reading)
         return ClinicResult(status=status, ad_name=ad_name, card=not_found_card())
-
-    async def select(self, candidate_id: str, ad_name: str | None = None, lang: Lang = "ja") -> ClinicResult:
-        """후보 버튼(postback)으로 고른 곳. 상태를 저장하지 않으므로 광고 이름은 메인이 postback에 실어 다시 넘긴다."""
-        try:
-            record = await asyncio.to_thread(self._ml.get_clinic, candidate_id)
-        except Exception:
-            log.exception("clinic 후보 조회 실패")
-            return ClinicResult(status=ClinicStatus.ERROR)
-        if record is None:
-            return ClinicResult(status=ClinicStatus.NOT_FOUND, card=not_found_card())
-        return await self._confirmed(record, ad_name, lang)
 
     async def _confirmed(self, record: ClinicRecord, ad_name: str | None, lang: Lang) -> ClinicResult:
         translated = await self._translate(record, lang)
@@ -134,19 +168,18 @@ class ClinicService:
             return reading
         return reading.model_copy(update={"name_ko": name_ko, "region_ko": reading.region_ko or region_ko})
 
-    async def _rerank(self, reading: AdReading, match: MatchResult) -> list[str] | None:
-        status, _ = gate(match)
-        # 없음이면 부를 이유가 없고, 브랜드 확인은 지점 고르기라 광고만으로 순서를 정할 수 없다
-        if self._ranker is None or status is ClinicStatus.NOT_FOUND or match.verdict == "brand_confirm":
-            return None
-        top = (match.candidates if match.verdict else sorted(match.candidates, key=lambda c: c.p, reverse=True))[:RERANK_K]
-        if len(top) < 2:
-            return None
+    async def _rerank(self, reading: AdReading, candidates: list[MatchCandidate]) -> list[MatchCandidate]:
+        top = candidates[:RERANK_K]
+        if self._ranker is None or len(top) < 2:
+            return candidates
         try:
-            return await asyncio.to_thread(self._ranker.rerank, reading, top)
+            order = await asyncio.to_thread(self._ranker.rerank, reading, top)
         except Exception:
-            log.warning("clinic 재정렬 실패, 점수 순서 유지", exc_info=True)
-            return None
+            log.warning("clinic 재정렬 실패, 원래 순서 유지", exc_info=True)
+            return candidates
+        by_id = {c.id: c for c in top}
+        first = [by_id[i] for i in dict.fromkeys(order) if i in by_id]  # 입력에 없는 id는 버림
+        return first + [c for c in candidates if c not in first]  # 빠진 후보는 원래 순서로 뒤에
 
     async def _translate(self, record: ClinicRecord, lang: Lang) -> dict[str, str]:
         if self._translator is None:

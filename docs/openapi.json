@@ -112,7 +112,7 @@
     "/v1/clinic/select": {
       "post": {
         "summary": "Select",
-        "description": "후보 버튼에서 고른 곳 → 번역된 확인 카드.",
+        "description": "'はい' 또는 지점 버튼 → 번역된 확인 카드.",
         "operationId": "select_v1_clinic_select_post",
         "parameters": [
           {
@@ -133,6 +133,58 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SelectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/clinic/reject": {
+      "post": {
+        "summary": "Reject",
+        "description": "'いいえ' → 거절한 곳을 빼고 다시 판정(다음 한 곳을 묻거나, 지점 고르기, 또는 확인하지 못함).",
+        "operationId": "reject_v1_clinic_reject_post",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "const": "ja",
+              "type": "string",
+              "default": "ja",
+              "title": "Lang"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequest"
               }
             }
           }
@@ -519,6 +571,16 @@
                 "type": "null"
               }
             ]
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -531,6 +593,7 @@
         "type": "string",
         "enum": [
           "confirmed",
+          "verify",
           "candidates",
           "not_found",
           "read_failed",
@@ -580,22 +643,43 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "RejectRequest": {
+        "properties": {
+          "reading": {
+            "$ref": "#/components/schemas/AdReading"
+          },
+          "rejected_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Rejected Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reading",
+          "rejected_ids"
+        ],
+        "title": "RejectRequest"
+      },
       "SelectRequest": {
         "properties": {
           "candidate_id": {
             "type": "string",
             "title": "Candidate Id"
           },
-          "ad_name": {
+          "reading": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/AdReading"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Ad Name"
+            ]
           }
         },
         "type": "object",

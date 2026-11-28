@@ -58,12 +58,6 @@ def test_confirmed_flow_passes_hints_to_ml():
     assert ml.calls == [("match_clinic", "デイビュークリニック", "江南", None)]
 
 
-def test_candidates_flow_has_question_and_buttons_without_card():
-    svc, _ = service(ml=FakeMl(match(0.8, 0.4)))
-    r = run(svc.identify_from_image(b"img"))
-    assert r.status is ClinicStatus.CANDIDATES and r.question and len(r.candidates) == 2 and r.card is None
-
-
 def test_not_found_flow_has_card():
     svc, _ = service(ml=FakeMl(match(0.2)))
     r = run(svc.identify_from_image(b"img"))
@@ -91,12 +85,6 @@ def test_reading_entry_skips_vlm():
     assert run(svc.identify_from_reading(READING)).status is ClinicStatus.CONFIRMED
 
 
-def test_select_confirms_chosen_record_with_passed_ad_name():
-    svc, _ = service(ml=FakeMl(records={"C9": record("C9")}))
-    r = run(svc.select("C9", ad_name="デイビュー"))
-    assert r.status is ClinicStatus.CONFIRMED and r.clinic.id == "C9" and "デイビュー" in r.card.facts[0].value
-
-
 def test_photo_result_carries_ad_name():
     reading = AdReading(clinic_name="デイビュークリニック", treatment="ボトックス")
     svc, _ = service(reading=reading, ml=FakeMl(match(0.97)))
@@ -107,7 +95,7 @@ def test_photo_result_carries_ad_name():
 
 def test_select_unknown_id_is_not_found():
     svc, _ = service()
-    assert run(svc.select("nope")).status is ClinicStatus.NOT_FOUND
+    assert run(svc.select("nope", READING)).status is ClinicStatus.NOT_FOUND
 
 
 # LLM 단계
@@ -126,24 +114,6 @@ def test_reading_with_korean_name_skips_koreanizer():
     svc, ml = service(reading=READING.model_copy(update={"name_ko": "데이뷰"}), llm=llm)
     run(svc.identify_from_image(b"img"))
     assert "to_korean" not in llm.calls and ml.korean[0] == "데이뷰"
-
-
-def test_llm_disagreeing_with_top_score_downgrades_confirmed_to_candidates():
-    svc, _ = service(ml=FakeMl(match(0.97, 0.6)), llm=FakeLlm(order=["C2", "C1"]))
-    r = run(svc.identify_from_image(b"img"))
-    assert r.status is ClinicStatus.CANDIDATES and [c.id for c in r.candidates] == ["C2", "C1"]
-
-
-def test_llm_cannot_promote_candidates_to_confirmed():
-    svc, _ = service(ml=FakeMl(match(0.8, 0.6)), llm=FakeLlm(order=["C1"]))
-    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CANDIDATES
-
-
-def test_not_found_skips_rerank():
-    llm = FakeLlm()
-    svc, _ = service(ml=FakeMl(match(0.2, 0.1)), llm=llm)
-    run(svc.identify_from_image(b"img"))
-    assert "rerank" not in llm.calls
 
 
 def test_translation_is_appended_to_official_korean():
@@ -170,20 +140,6 @@ def test_from_env_builds_reading_only_service_without_llm(monkeypatch):
 # ML 모델 판정(verdict)
 
 
-def test_model_verdict_is_followed_instead_of_rethresholding():
-    svc, _ = service(ml=FakeMl(match(0.6, verdict="confirm")))  # p가 낮아도 모델이 확인이면 확인
-    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CONFIRMED
-    svc, _ = service(ml=FakeMl(match(0.99, verdict="candidates")))  # 막는 규칙에 걸려 후보면 p가 높아도 후보
-    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CANDIDATES
-    svc, _ = service(ml=FakeMl(match(0.99, verdict="ask")))
-    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.NOT_FOUND
-
-
-def test_model_order_is_kept_even_when_scores_disagree():
-    svc, _ = service(ml=FakeMl(match(0.3, 0.9, verdict="candidates")))
-    assert [c.id for c in run(svc.identify_from_image(b"img")).candidates] == ["C1", "C2"]
-
-
 def test_brand_confirm_asks_for_the_branch_with_up_to_12_buttons_and_no_rerank():
     llm = FakeLlm(order=["C14"])
     svc, _ = service(ml=FakeMl(match(*[0.97] * 14, verdict="brand_confirm")), llm=llm)
@@ -192,6 +148,60 @@ def test_brand_confirm_asks_for_the_branch_with_up_to_12_buttons_and_no_rerank()
     assert [c.id for c in r.candidates] == [f"C{i}" for i in range(1, 13)] and "rerank" not in llm.calls
 
 
-def test_llm_disagreement_still_downgrades_a_model_confirm():
-    svc, _ = service(ml=FakeMl(match(0.97, 0.4, verdict="confirm")), llm=FakeLlm(order=["C2", "C1"]))
-    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CANDIDATES
+# 확인 절차 (D23): 확인이면 카드, 후보면 1위를 묻고, いいえ면 거절한 곳을 빼고 다시
+
+
+def test_candidates_verdict_asks_about_the_top_one_with_reading_and_no_llm():
+    llm = FakeLlm()
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, verdict="candidates")), llm=llm)
+    r = run(svc.identify_from_image(b"img"))
+    assert r.status is ClinicStatus.VERIFY and r.question == ja.VERIFY_QUESTION and r.card is None
+    assert [c.id for c in r.candidates] == ["C1"] and r.reading.clinic_name == "デイビュークリニック"
+    assert "rerank" not in llm.calls  # 첫 질문은 ML 1위 그대로
+
+
+def test_confirm_verdict_shows_the_card_right_away():
+    svc, _ = service(ml=FakeMl(match(0.6, verdict="confirm")))
+    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CONFIRMED
+
+
+def test_reject_removes_rejected_and_reranks_only_then():
+    llm = FakeLlm(order=["C3", "C2"])
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, verdict="candidates")), llm=llm)
+    r = run(svc.reject(READING, ["C1"]))
+    assert r.status is ClinicStatus.VERIFY and [c.id for c in r.candidates] == ["C3"] and llm.calls == ["rerank"]
+
+
+def test_reject_failure_of_llm_keeps_model_order():
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, verdict="candidates")), llm=FakeLlm(error=TimeoutError()))
+    assert [c.id for c in run(svc.reject(READING, ["C1"])).candidates] == ["C2"]
+
+
+def test_reject_follows_the_verdict_and_gives_up_after_three():
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, verdict="ask")))
+    assert run(svc.reject(READING, ["C1"])).status is ClinicStatus.NOT_FOUND
+    svc, _ = service(ml=FakeMl(match(*[0.8] * 5, verdict="candidates")))
+    r = run(svc.reject(READING, ["C1", "C2", "C3"]))
+    assert r.status is ClinicStatus.NOT_FOUND and r.card.title == ja.TITLE_NOT_FOUND
+    assert run(svc.reject(READING, ["C1"])).status is ClinicStatus.VERIFY
+
+
+def test_reject_never_confirms_even_on_a_confirm_verdict():
+    svc, _ = service(ml=FakeMl(match(0.97, 0.6, verdict="confirm")))
+    assert run(svc.reject(READING, ["C1"])).status is ClinicStatus.VERIFY
+
+
+def test_select_builds_the_card_from_the_model_row_found_again_with_reading():
+    ml = FakeMl(match(0.8, 0.6, verdict="candidates"), records={"C2": record("C2", "우리명단의원")})
+    svc, _ = service(ml=ml)
+    r = run(svc.select("C2", READING))
+    assert r.status is ClinicStatus.CONFIRMED and r.clinic.name == "의원2"  # ML 행 (fakes.match의 이름)
+    assert "デイビュークリニック" in r.card.facts[0].value
+
+
+def test_select_without_reading_or_unknown_to_the_model_uses_our_index():
+    ml = FakeMl(match(0.8, verdict="candidates"), records={"C9": record("C9", "우리명단의원")})
+    svc, _ = service(ml=ml)
+    assert run(svc.select("C9", READING)).clinic.name == "우리명단의원"
+    assert run(svc.select("C9")).clinic.name == "우리명단의원"
+

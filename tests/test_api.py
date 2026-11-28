@@ -28,9 +28,12 @@ def test_identify_image_returns_clinic_result():
 def test_identify_reading_and_select():
     with client() as c:
         r = c.post("/v1/clinic/identify-reading", json={"clinic_name": "デイビュー", "name_ko": "데이뷰"}, headers=AUTH)
-        s = c.post("/v1/clinic/select", json={"candidate_id": "C9", "ad_name": "デイビュー"}, headers=AUTH)
+        s = c.post("/v1/clinic/select", json={"candidate_id": "C9", "reading": {"clinic_name": "デイビュー"}}, headers=AUTH)
+        j = c.post("/v1/clinic/reject", json={"reading": {"clinic_name": "デイビュー"}, "rejected_ids": ["C1"]}, headers=AUTH)
+        assert c.post("/v1/clinic/reject", json={"reading": {"clinic_name": "x"}, "rejected_ids": []}, headers=AUTH).status_code == 422
     assert r.json()["status"] == "confirmed"
     assert s.json()["status"] == "confirmed" and s.json()["clinic"]["id"] == "C9"
+    assert j.json()["status"] == "not_found"  # FakeMl(match(0.97)) 한 곳뿐 → 거절하면 남은 후보 없음
 
 
 def test_engine_error_is_200_with_error_status():
