@@ -6,12 +6,12 @@ import logging
 import os
 from typing import Protocol
 
-from clinic import templates_ja as ja
-from clinic._ml_contract import ClinicRecord, MatchCandidate, MatchResult, MlClient
-from clinic.card import TRANSLATED, candidate_buttons, confirmed_card, not_found_card
-from clinic.contracts import AdReading, ClinicResult, ClinicStatus, Lang
-from clinic.gate import gate
-from clinic.reader import TIMEOUT_MS, ClinicAdReader
+from kurinikku import templates_ja as ja
+from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, MlClient
+from kurinikku.card import TRANSLATED, candidate_buttons, confirmed_card, not_found_card
+from kurinikku.contracts import AdReading, ClinicResult, ClinicStatus, Lang
+from kurinikku.gate import gate
+from kurinikku.reader import TIMEOUT_MS, ClinicAdReader
 
 log = logging.getLogger(__name__)
 
@@ -51,8 +51,8 @@ class ClinicService:
         LLM은 OPENROUTER_API_KEY와 OPENROUTER_LLM_MODEL(없으면 OPENROUTER_MODEL)이 있을 때만 켠다.
         진입점 B만 쓰는 메인은 with_reader=False로 VLM 설정 없이 만든다.
         """
-        from clinic.llm import OpenAICompatLlm
-        from clinic.reader import GeminiAdReader, OpenAICompatAdReader
+        from kurinikku.llm import OpenAICompatLlm
+        from kurinikku.reader import GeminiAdReader, OpenAICompatAdReader
 
         reader = None
         if with_reader:
@@ -62,7 +62,7 @@ class ClinicService:
             module, func = factory.split(":")
             ml = getattr(importlib.import_module(module), func)()
         else:
-            from clinic.fallback import SqliteMl
+            from kurinikku.fallback import SqliteMl
 
             ml = SqliteMl(os.environ.get("CLINIC_DB", "data/clinics.db"))
         llm = OpenAICompatLlm.from_env_or_none()

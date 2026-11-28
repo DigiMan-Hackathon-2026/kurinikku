@@ -1,5 +1,5 @@
-import clinic
+import kurinikku
 
 
 def test_package_imports():
-    assert clinic.__doc__
+    assert kurinikku.__doc__

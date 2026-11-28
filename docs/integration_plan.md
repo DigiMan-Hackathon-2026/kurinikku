@@ -36,10 +36,10 @@ clinic은 상태를 저장하지 않습니다. 후보를 고른 뒤 필요한 `a
 
 ## 2. 공개 인터페이스 (메인이 쓰는 것)
 
-`clinic/__init__.py`가 내보내는 것은 이것뿐입니다.
+`kurinikku/__init__.py`가 내보내는 것은 이것뿐입니다.
 
 ```python
-# clinic/contracts.py
+# kurinikku/contracts.py
 Lang = Literal["ja"]  # 다국어는 templates_<lang>.py 추가로 확장. 지금은 ja만
 
 class AdReading(BaseModel):          # reader.py에서 contracts.py로 옮겨 공개 계약이 됨
@@ -55,7 +55,7 @@ class AdReading(BaseModel):          # reader.py에서 contracts.py로 옮겨 �
 ```
 
 ```python
-# clinic/service.py
+# kurinikku/service.py
 class ClinicService:
     @classmethod
     def from_env(cls) -> "ClinicService": ...
@@ -72,7 +72,7 @@ class ClinicService:
     async def select(self, candidate_id: str, ad_name: str | None = None, lang: Lang = "ja") -> ClinicResult: ...
 ```
 
-두 진입점의 차이는 처음 `AdReading`을 누가 만드느냐뿐이고, 내부에서는 `identify_from_image`가 VLM을 호출한 뒤 `identify_from_reading`을 부릅니다. B안을 고르면 메인은 `clinic.reader.PROMPT`와 `AdReading` 스키마를 그대로 가져다 쓰면 됩니다. 프롬프트를 clinic이 소유하므로 A와 B의 읽기 품질이 같습니다.
+두 진입점의 차이는 처음 `AdReading`을 누가 만드느냐뿐이고, 내부에서는 `identify_from_image`가 VLM을 호출한 뒤 `identify_from_reading`을 부릅니다. B안을 고르면 메인은 `kurinikku.reader.PROMPT`와 `AdReading` 스키마를 그대로 가져다 쓰면 됩니다. 프롬프트를 clinic이 소유하므로 A와 B의 읽기 품질이 같습니다.
 
 ### 메인 측 사용 예
 
@@ -126,7 +126,7 @@ class NameKoreanizer(Protocol):       # 새로 추가. name_ko가 없을 때만 
 
 포트는 동기로 두고, 서비스에서 `asyncio.to_thread`로 감쌉니다. 이미 있는 리더 두 개를 고치지 않아도 되고, 테스트용 fake도 단순해집니다. 비동기 클라이언트(`genai.Client.aio` 등)는 성능이 부족할 때 도입합니다.
 
-LLM 세 포트(재정렬·번역·한글화)는 OpenAI 호환 Chat Completions 구현체 하나(`clinic/llm.py`)가 모두 구현합니다. `reader._post_json`을 재사용하므로 새 의존성은 없습니다.
+LLM 세 포트(재정렬·번역·한글화)는 OpenAI 호환 Chat Completions 구현체 하나(`kurinikku/llm.py`)가 모두 구현합니다. `reader._post_json`을 재사용하므로 새 의존성은 없습니다.
 
 ### LLM 재정렬과 gate의 결합 규칙
 
@@ -153,7 +153,7 @@ LLM 재정렬은 판정을 바꾸지 못하고, 확인을 후보로 낮추는 �
 
 `name_norm`은 공백, 괄호 내용, 접미사(의원, 병원, 클리닉)를 제거하고 소문자로 바꾼 값입니다. 메타 테이블에 `ref_date=2026-09-01`을 기록합니다.
 
-### 질의 (`clinic/fallback.py: SqliteMl(MlClient)`)
+### 질의 (`kurinikku/fallback.py: SqliteMl(MlClient)`)
 
 1. 검색어는 `name_ko`(없으면 `clinic_name`)를 정규화한 값입니다.
 2. FTS5 `MATCH`로 후보 최대 20곳을 가져옵니다. trigram은 3자 미만 검색어를 지원하지 않으므로, 그때는 `LIKE '%q%'`로 대신합니다.
@@ -172,15 +172,15 @@ LLM 재정렬은 판정을 바꾸지 못하고, 확인을 후보로 낮추는 �
 2. **서비스 async화와 진입점 분리**: `identify_from_image`, `identify_from_reading`, `select`를 만듭니다. 기존 `handle_clinic_photo`와 `select_clinic`은 삭제합니다(아직 호출하는 곳이 없음). `tests/test_service.py`를 `pytest`의 `asyncio.run` 래핑으로 바꿉니다(pytest-asyncio 추가 없이).
 3. **SQLite 폴백**: `build_index.py`와 `fallback.py`를 만듭니다. 테스트는 CSV 3줄짜리 fixture로 메모리 DB를 빌드하고 `match_clinic`과 `get_clinic`을 확인합니다.
 4. **점수 함수 `score()`**: 아래 '직접 작성 부분'을 참고하세요.
-5. **LLM 포트**: `clinic/llm.py`에 재정렬·번역·한글화를 만들고, 3절의 결합 규칙을 `service`에 넣습니다. 테스트는 fake LLM으로 '확인을 후보로 낮춤'과 '실패하면 무시'를 확인합니다.
+5. **LLM 포트**: `kurinikku/llm.py`에 재정렬·번역·한글화를 만들고, 3절의 결합 규칙을 `service`에 넣습니다. 테스트는 fake LLM으로 '확인을 후보로 낮춤'과 '실패하면 무시'를 확인합니다.
 6. **카드 번역**: `card.confirmed_card`가 번역된 값 dict를 받도록 합니다. `Fact.value` 중 기관명 독음과 주소만 번역 대상입니다.
 7. **`from_env` 팩토리**와 `scripts/eval.py`의 `--ml-factory`를 선택 사항으로 바꿔, 없으면 SQLite를 씁니다. 실제 샘플 16장으로 eval을 돌려 폴백 기준값을 정합니다.
-8. *(필요할 때)* `clinic/api.py` FastAPI 어댑터를 `optional-dependencies`로 추가합니다. 메인이 Python이 아니거나 배포를 분리해야 할 때 만듭니다.
+8. *(필요할 때)* `kurinikku/api.py` FastAPI 어댑터를 `optional-dependencies`로 추가합니다. 메인이 Python이 아니거나 배포를 분리해야 할 때 만듭니다.
 
 ### 직접 작성 부분: 폴백 점수 `score()`
 
 ```python
-# clinic/fallback.py
+# kurinikku/fallback.py
 def score(query_norm: str, cand_norm: str, region_hint: str | None, cand_district: str, cand_dong: str) -> float:
     """0~1. gate가 이 값으로 확인/후보/없음을 가른다."""
     # TODO: 이름 유사도(difflib.SequenceMatcher)와 지역 일치를 어떻게 섞을지
@@ -200,7 +200,7 @@ def score(query_norm: str, cand_norm: str, region_hint: str | None, cand_distric
 
 ## 7. FastAPI 전환 (2026-11-28)
 
-메인(LINE 클라이언트)이 Node.js로 확인되어 import할 수 없습니다. 그래서 2장의 `ClinicService`를 그대로 두고, `clinic/api.py`가 같은 메서드를 1:1로 HTTP에 노출합니다. 도메인 로직은 바뀌지 않습니다.
+메인(LINE 클라이언트)이 Node.js로 확인되어 import할 수 없습니다. 그래서 2장의 `ClinicService`를 그대로 두고, `kurinikku/api.py`가 같은 메서드를 1:1로 HTTP에 노출합니다. 도메인 로직은 바뀌지 않습니다.
 
 ### 엔드포인트
 
@@ -228,9 +228,9 @@ Node는 HTTP 상태가 200이 아니면 '잠시 후 다시' 안내로 처리하�
 - **인증**: 서버 간 호출이므로 공유 토큰을 `Authorization: Bearer $CLINIC_API_TOKEN`으로 보냅니다. `CLINIC_API_TOKEN`이 비어 있으면 인증을 끄고(로컬 개발용) 시작할 때 경고 로그를 남깁니다.
 - **진입점**: 이제 **A(이미지 전달)를 권장**합니다. VLM 프롬프트와 `AdReading` 스키마가 Python에 있으므로, B를 쓰면 Node가 프롬프트를 복제해야 합니다. B 엔드포인트는 열어 두되 기본 경로는 A입니다.
 - **수명 주기**: FastAPI `lifespan`에서 `ClinicService.from_env()`를 한 번 만듭니다. SQLite 읽기 전용 연결은 스레드 간에 공유합니다.
-- **실행**: `uv run --env-file .env uvicorn clinic.api:app --host 0.0.0.0 --port 8000`. 처리 시간 대부분이 외부 API 대기(스레드)라 워커 하나로 충분합니다.
+- **실행**: `uv run --env-file .env uvicorn kurinikku.api:app --host 0.0.0.0 --port 8000`. 처리 시간 대부분이 외부 API 대기(스레드)라 워커 하나로 충분합니다.
 - **타임아웃**: `CLINIC_VLM_TIMEOUT`(기본 3초)과 `CLINIC_LLM_TIMEOUT`(호출마다, 기본 10초)으로 조절합니다. Node 클라이언트 타임아웃은 실측을 보고 정합니다(아래).
-- **모듈 이름**: `clinic.http`는 패키지 폴더 안에서 스크립트를 돌리면 표준 라이브러리 `http`(urllib이 씀)를 가리므로 `clinic.api`로 지었습니다.
+- **모듈 이름**: `kurinikku.http`는 패키지 폴더 안에서 스크립트를 돌리면 표준 라이브러리 `http`(urllib이 씀)를 가리므로 `kurinikku.api`로 지었습니다.
 - **Node 타입**: `uv run python scripts/export_openapi.py`가 `docs/openapi.json`을 씁니다. Node는 `npx openapi-typescript docs/openapi.json -o clinic.d.ts`로 타입을 만듭니다.
 - **의존성**: `fastapi`, `uvicorn`, `python-multipart`는 런타임 의존성으로, `httpx`(TestClient용)는 dev 의존성으로 추가합니다.
 - **제외**: Dockerfile, 요청 수 제한, CORS(서버 간 호출이라 불필요)는 배포 환경이 정해질 때 추가합니다.
@@ -266,7 +266,7 @@ async function selectClinic(candidateId, adName) {
 
 ### 구현 순서
 
-1. 의존성을 추가하고 `clinic/api.py`를 만듭니다(`create_app(service)` 팩토리와 모듈 수준 `app`).
+1. 의존성을 추가하고 `kurinikku/api.py`를 만듭니다(`create_app(service)` 팩토리와 모듈 수준 `app`).
 2. 4장의 `score()`를 구현합니다. 위임받아 '지역이 다르면 확인 기준 미만으로 상한' 정책을 씁니다(아래).
 3. TestClient 테스트(인증, 413/415, 세 엔드포인트, 오류 시 200+`error`)와 `export_openapi.py`를 추가합니다.
 4. uvicorn을 실제로 띄워 실제 DB로 확인합니다.

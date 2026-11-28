@@ -1,6 +1,6 @@
-from clinic import ClinicService
-from clinic.evaluation import evaluate, load_manifest
-from clinic.contracts import AdReading
+from kurinikku import ClinicService
+from kurinikku.evaluation import evaluate, load_manifest
+from kurinikku.contracts import AdReading
 from fakes import FakeMl, match
 from test_service import FakeReader
 

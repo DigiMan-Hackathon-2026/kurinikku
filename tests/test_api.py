@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
-from clinic import ClinicService
-from clinic.api import MAX_IMAGE_BYTES, create_app
-from clinic.contracts import AdReading
+from kurinikku import ClinicService
+from kurinikku.api import MAX_IMAGE_BYTES, create_app
+from kurinikku.contracts import AdReading
 from fakes import FakeMl, match, record
 from test_service import FakeReader
 

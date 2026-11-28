@@ -15,7 +15,7 @@ from datetime import date
 from fnmatch import fnmatch
 from pathlib import Path
 
-from clinic._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
+from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
 
 SUFFIXES = ("의원", "병원", "클리닉", "clinic")
 SEARCH_LIMIT = 50  # FTS에서 가져와 점수를 매길 후보 수

@@ -7,8 +7,8 @@ import argparse
 import time
 from pathlib import Path
 
-from clinic.evaluation import MIME
-from clinic.reader import OpenAICompatAdReader
+from kurinikku.evaluation import MIME
+from kurinikku.reader import OpenAICompatAdReader
 
 
 def main() -> None:

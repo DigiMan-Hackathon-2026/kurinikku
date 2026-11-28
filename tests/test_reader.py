@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from clinic.reader import GeminiAdReader
+from kurinikku.reader import GeminiAdReader
 
 
 class StubModels:
@@ -39,7 +39,7 @@ def test_from_env_requires_key_and_model(monkeypatch):
 
 
 def test_openai_compat_reader_sends_image_and_parses_fenced_json():
-    from clinic.reader import OpenAICompatAdReader
+    from kurinikku.reader import OpenAICompatAdReader
 
     sent = {}
 
@@ -54,7 +54,7 @@ def test_openai_compat_reader_sends_image_and_parses_fenced_json():
 
 
 def test_openai_compat_from_env_requires_key_and_model(monkeypatch):
-    from clinic.reader import OpenAICompatAdReader
+    from kurinikku.reader import OpenAICompatAdReader
 
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setenv("OPENROUTER_MODEL", "m")

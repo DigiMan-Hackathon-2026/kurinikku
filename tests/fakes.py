@@ -1,6 +1,6 @@
 from datetime import date
 
-from clinic._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
+from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
 
 
 def record(id: str = "C1", name: str = "데이뷰의원", is_registered: bool | None = True, specialists: dict[str, int] | None = None) -> ClinicRecord:

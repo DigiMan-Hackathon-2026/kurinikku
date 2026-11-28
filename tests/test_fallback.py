@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-import clinic.fallback as fb
+import kurinikku.fallback as fb
 
 HOSP = "암호화요양기호,요양기관명,종별코드명,시도코드명,시군구코드명,읍면동,주소,개설일자\n"
 FAC = "암호화요양기호,수술실병상수,일반입원실상급병상수,일반입원실일반병상수\n"

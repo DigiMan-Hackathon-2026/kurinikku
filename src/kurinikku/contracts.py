@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from clinic._ml_contract import ClinicRecord
+from kurinikku._ml_contract import ClinicRecord
 
 
 Lang = Literal["ja"]  # 카드 언어. 고정 문구는 templates_<lang>.py, 지금은 ja만

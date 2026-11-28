@@ -2,8 +2,8 @@ from datetime import date
 
 import pytest
 
-from clinic import templates_ja as ja
-from clinic.card import candidate_buttons, confirmed_card, not_found_card, opening_period, specialists_value
+from kurinikku import templates_ja as ja
+from kurinikku.card import candidate_buttons, confirmed_card, not_found_card, opening_period, specialists_value
 from fakes import match, record
 
 TODAY = date(2026, 11, 27)

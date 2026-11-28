@@ -1,7 +1,7 @@
 """3분기 판정 (TRD 4장 확률 3분기 기준). 기준값은 ml이 MatchResult에 담아 준다."""
 
-from clinic._ml_contract import MatchCandidate, MatchResult
-from clinic.contracts import ClinicStatus
+from kurinikku._ml_contract import MatchCandidate, MatchResult
+from kurinikku.contracts import ClinicStatus
 
 MAX_CANDIDATES = 3
 

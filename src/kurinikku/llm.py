@@ -6,9 +6,9 @@ OpenAI 호환 Chat Completions 하나로 세 포트를 모두 구현한다. 실�
 import json
 import os
 
-from clinic._ml_contract import MatchCandidate
-from clinic.contracts import AdReading, Lang
-from clinic.reader import _post_json, message_text
+from kurinikku._ml_contract import MatchCandidate
+from kurinikku.contracts import AdReading, Lang
+from kurinikku.reader import _post_json, message_text
 
 TIMEOUT_S = 10.0  # CLINIC_LLM_TIMEOUT. gemini-4-hydrogen 실측: 한글화 3초, 번역 9.5초
 LANG_NAMES = {"ja": "Japanese"}

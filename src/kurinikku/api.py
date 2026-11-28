@@ -1,6 +1,6 @@
 """Node.js LINE 클라이언트용 HTTP 어댑터 (docs/integration_plan.md 7장). ClinicService 메서드를 1:1로 노출한다.
 
-    uv run --env-file .env uvicorn clinic.api:app --host 0.0.0.0 --port 8000
+    uv run --env-file .env uvicorn kurinikku.api:app --host 0.0.0.0 --port 8000
 
 도메인 결과는 항상 200 + ClinicResult. HTTP 오류는 인증(401)·이미지 크기(413)·형식(415)·요청 형식(422)뿐이다.
 """
@@ -14,8 +14,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
-from clinic.contracts import AdReading, ClinicResult, Lang
-from clinic.service import ClinicService
+from kurinikku.contracts import AdReading, ClinicResult, Lang
+from kurinikku.service import ClinicService
 
 log = logging.getLogger(__name__)
 

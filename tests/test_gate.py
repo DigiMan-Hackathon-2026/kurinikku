@@ -1,7 +1,7 @@
 import pytest
 
-from clinic.contracts import ClinicStatus
-from clinic.gate import gate
+from kurinikku.contracts import ClinicStatus
+from kurinikku.gate import gate
 from fakes import match
 
 

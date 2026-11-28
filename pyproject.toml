@@ -1,5 +1,5 @@
 [project]
-name = "clinic"
+name = "kurinikku"
 version = "0.1.0"
 description = "DigiMan clinic module: clinic ad photo -> official-record match -> clinic card"
 readme = "README.md"

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from clinic.contracts import AdReading
-from clinic.llm import OpenAICompatLlm
+from kurinikku.contracts import AdReading
+from kurinikku.llm import OpenAICompatLlm
 from fakes import match
 
 

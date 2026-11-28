@@ -7,8 +7,8 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from clinic.contracts import ClinicResult, ClinicStatus
-from clinic.service import ClinicService
+from kurinikku.contracts import ClinicResult, ClinicStatus
+from kurinikku.service import ClinicService
 
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 

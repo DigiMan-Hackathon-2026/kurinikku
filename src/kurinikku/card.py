@@ -2,9 +2,9 @@
 
 from datetime import date
 
-from clinic import templates_ja as ja
-from clinic._ml_contract import ClinicRecord, MatchCandidate
-from clinic.contracts import Candidate, ClinicCard, Fact
+from kurinikku import templates_ja as ja
+from kurinikku._ml_contract import ClinicRecord, MatchCandidate
+from kurinikku.contracts import Candidate, ClinicCard, Fact
 
 LABEL_MAX = 20  # LINE Quick Reply 라벨 길이 제한
 # 클리닉 범위가 이 두 과로 정해지므로 항상 먼저, 0명도 보여 준다. 시술이 두 과에 겹쳐 광고로 한쪽을 고르지 않는다.

@@ -10,8 +10,8 @@ import json
 import os
 from pathlib import Path
 
-from clinic.evaluation import as_json, evaluate, load_manifest
-from clinic.service import ClinicService
+from kurinikku.evaluation import as_json, evaluate, load_manifest
+from kurinikku.service import ClinicService
 
 
 def main() -> None:

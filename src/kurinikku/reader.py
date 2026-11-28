@@ -3,7 +3,7 @@
 import os
 from typing import Protocol
 
-from clinic.contracts import AdReading
+from kurinikku.contracts import AdReading
 
 
 class ClinicAdReader(Protocol):

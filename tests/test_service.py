@@ -1,7 +1,7 @@
 import asyncio
 
-from clinic import ClinicService, ClinicStatus
-from clinic.contracts import AdReading
+from kurinikku import ClinicService, ClinicStatus
+from kurinikku.contracts import AdReading
 from fakes import FakeMl, match, record
 
 

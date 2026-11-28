@@ -7,7 +7,7 @@ import argparse
 import time
 from pathlib import Path
 
-from clinic.fallback import build
+from kurinikku.fallback import build
 
 
 def main() -> None:

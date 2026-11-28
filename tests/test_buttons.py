@@ -1,5 +1,5 @@
-from clinic._ml_contract import MatchCandidate
-from clinic.card import LABEL_MAX, candidate_buttons, road
+from kurinikku._ml_contract import MatchCandidate
+from kurinikku.card import LABEL_MAX, candidate_buttons, road
 from fakes import record
 
 

@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from clinic._ml_contract import MatchCandidate, MlClient
-from clinic.contracts import ClinicResult, ClinicStatus
+from kurinikku._ml_contract import MatchCandidate, MlClient
+from kurinikku.contracts import ClinicResult, ClinicStatus
 from fakes import FakeMl, match, record
 
 
