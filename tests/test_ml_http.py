@@ -58,8 +58,13 @@ def test_brand_confirm_uses_branches():
     assert m.verdict == "brand_confirm" and [c.id for c in m.candidates] == ["B1", "B2"]
 
 
-def test_ask_and_server_errors_fall_back_to_sqlite_with_korean_names():
-    for kw in ({"response": {"card_code": "ask", "prob": 0.1, "candidates": []}}, {"error": TimeoutError()}, {"response": {"card_code": "??", "prob": 1}}):
+def test_ask_is_passed_through_without_fallback():
+    ml, index, _ = client({"card_code": "ask", "prob": 0.1, "candidates": [row("K1")]})
+    assert ml.match_clinic("リベリ", "弘大", None).verdict == "ask" and index.fallback_calls == []
+
+
+def test_server_errors_fall_back_to_sqlite_with_korean_names():
+    for kw in ({"error": TimeoutError()}, {"response": {"card_code": "??", "prob": 1}}):
         ml, index, _ = client(**kw)
         m = ml.match_clinic("リベリ", "弘大", None, name_ko="리베리", region_ko="홍대")
         assert index.fallback_calls == [("リベリ", "리베리", "홍대")] and m.verdict is None

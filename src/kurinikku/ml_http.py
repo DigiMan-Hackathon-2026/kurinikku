@@ -1,6 +1,6 @@
 """chikumyeon-matching ML 서버를 부르는 MlClient (docs/integration_plan.md 9장, decision.md D21).
 
-ML 판정이 1차이고, 서버가 실패하거나 '되묻기'(명단에서 못 찾음)를 내면 SQLite 폴백으로 다시 찾는다.
+ML card 값을 그대로 넘긴다(D25). '되묻기'도 그대로 not_found가 되고, SQLite 폴백은 ML 서버가 실패할 때만 쓴다.
 카드는 ML 응답만으로 만든다(D23·D24). 진료과목은 ML의 주 과목 하나만 쓴다.
 SQLite 명단(2026-09)은 폴백과 id 조회(get_clinic)에만 쓴다.
 ML 서버 API: POST {url}/clinic {"text", "area_hint", "top_k"} (chikumyeon-matching examples/server.py).
@@ -37,8 +37,6 @@ class HttpMlClient:
         except Exception:
             # ML README 권고: 받은 글자는 로그에 남기지 않는다. 예외 종류만 남긴다.
             log.warning("ML 서버 실패, SQLite 폴백으로 판정", exc_info=True)
-            return self._index.match_clinic(name, region, station, name_ko, region_ko)
-        if result.verdict == "ask":  # ML 명단(2025-12, 2,640곳)에 없는 곳은 더 큰 명단(2026-09)에서 한 번 더
             return self._index.match_clinic(name, region, station, name_ko, region_ko)
         return result
 

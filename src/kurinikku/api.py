@@ -13,7 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from kurinikku.contracts import AdReading, ClinicResult, Lang
 from kurinikku.service import ClinicService
@@ -67,11 +67,6 @@ class SelectRequest(BaseModel):
     reading: AdReading | None = None  # 직전 응답의 reading을 메인이 그대로 돌려준다(카드를 ML 응답으로 만들 때 필요)
 
 
-class RejectRequest(BaseModel):
-    reading: AdReading  # 직전 응답의 reading
-    rejected_ids: list[str] = Field(min_length=1, max_length=20)  # 지금까지 'いいえ'라고 한 후보 id 전부
-
-
 def create_app(service: ClinicService | None = None, token: str | None = None) -> FastAPI:
     """service가 없으면 시작할 때 ClinicService.from_env()로 만든다. token이 None이면 CLINIC_API_TOKEN, 빈 값이면 인증 끔."""
     token = os.environ.get("CLINIC_API_TOKEN", "") if token is None else token
@@ -106,13 +101,8 @@ def create_app(service: ClinicService | None = None, token: str | None = None) -
 
     @v1.post("/select")
     async def select(service: Svc, body: SelectRequest, lang: Lang = "ja") -> ClinicResult:
-        """'はい' 또는 지점 버튼 → 번역된 확인 카드."""
+        """후보·지점 버튼 → 번역된 확인 카드."""
         return await service.select(body.candidate_id, body.reading, lang)
-
-    @v1.post("/reject")
-    async def reject(service: Svc, body: RejectRequest, lang: Lang = "ja") -> ClinicResult:
-        """'いいえ' → 거절한 곳을 빼고 다시 판정(다음 한 곳을 묻거나, 지점 고르기, 또는 확인하지 못함)."""
-        return await service.reject(body.reading, body.rejected_ids, lang)
 
     app = FastAPI(title="DigiMan clinic", version="1.0.0", lifespan=lifespan)
     app.include_router(v1)

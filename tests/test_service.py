@@ -148,47 +148,40 @@ def test_brand_confirm_asks_for_the_branch_with_up_to_12_buttons_and_no_rerank()
     assert [c.id for c in r.candidates] == [f"C{i}" for i in range(1, 13)] and "rerank" not in llm.calls
 
 
-# 확인 절차 (D23): 확인이면 카드, 후보면 1위를 묻고, いいえ면 거절한 곳을 빼고 다시
+# ML card 값대로 응답 (D25)
 
 
-def test_candidates_verdict_asks_about_the_top_one_with_reading_and_no_llm():
-    llm = FakeLlm()
-    svc, _ = service(ml=FakeMl(match(0.8, 0.6, verdict="candidates")), llm=llm)
+def test_candidates_card_gives_top_three_buttons_with_reading():
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, 0.4, verdict="candidates")))
     r = run(svc.identify_from_image(b"img"))
-    assert r.status is ClinicStatus.VERIFY and r.question == ja.VERIFY_QUESTION and r.card is None
-    assert [c.id for c in r.candidates] == ["C1"] and r.reading.clinic_name == "デイビュークリニック"
-    assert "rerank" not in llm.calls  # 첫 질문은 ML 1위 그대로
+    assert r.status is ClinicStatus.CANDIDATES and r.question == ja.CANDIDATE_QUESTION and r.card is None
+    assert [c.id for c in r.candidates] == ["C1", "C2", "C3"] and r.reading.clinic_name == "デイビュークリニック"
 
 
-def test_confirm_verdict_shows_the_card_right_away():
-    svc, _ = service(ml=FakeMl(match(0.6, verdict="confirm")))
+def test_confirm_card_shows_the_card_right_away_even_if_llm_disagrees():
+    svc, _ = service(ml=FakeMl(match(0.6, 0.5, verdict="confirm")), llm=FakeLlm(order=["C2", "C1"]))
     assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CONFIRMED
 
 
-def test_reject_removes_rejected_and_reranks_only_then():
-    llm = FakeLlm(order=["C3", "C2"])
-    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, verdict="candidates")), llm=llm)
-    r = run(svc.reject(READING, ["C1"]))
-    assert r.status is ClinicStatus.VERIFY and [c.id for c in r.candidates] == ["C3"] and llm.calls == ["rerank"]
+def test_ask_card_is_not_found_with_retry_prompt():
+    svc, _ = service(ml=FakeMl(match(0.8, verdict="ask")))
+    r = run(svc.identify_from_image(b"img"))
+    assert r.status is ClinicStatus.NOT_FOUND and r.card.title == ja.TITLE_NOT_FOUND and r.question == ja.RETRY_PROMPT
 
 
-def test_reject_failure_of_llm_keeps_model_order():
-    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, verdict="candidates")), llm=FakeLlm(error=TimeoutError()))
-    assert [c.id for c in run(svc.reject(READING, ["C1"])).candidates] == ["C2"]
+def test_rerank_reorders_candidate_buttons_when_a_ranker_is_given():
+    llm = FakeLlm(order=["C4", "C2"])
+    svc, _ = service(ml=FakeMl(match(0.8, 0.6, 0.5, 0.4, verdict="candidates")), llm=llm)
+    assert [c.id for c in run(svc.identify_from_image(b"img")).candidates] == ["C4", "C2", "C1"]
 
 
-def test_reject_follows_the_verdict_and_gives_up_after_three():
-    svc, _ = service(ml=FakeMl(match(0.8, 0.6, verdict="ask")))
-    assert run(svc.reject(READING, ["C1"])).status is ClinicStatus.NOT_FOUND
-    svc, _ = service(ml=FakeMl(match(*[0.8] * 5, verdict="candidates")))
-    r = run(svc.reject(READING, ["C1", "C2", "C3"]))
-    assert r.status is ClinicStatus.NOT_FOUND and r.card.title == ja.TITLE_NOT_FOUND
-    assert run(svc.reject(READING, ["C1"])).status is ClinicStatus.VERIFY
-
-
-def test_reject_never_confirms_even_on_a_confirm_verdict():
-    svc, _ = service(ml=FakeMl(match(0.97, 0.6, verdict="confirm")))
-    assert run(svc.reject(READING, ["C1"])).status is ClinicStatus.VERIFY
+def test_rerank_is_off_unless_env_is_true(monkeypatch):
+    monkeypatch.setenv("CLINIC_ML_FACTORY", "fakes:FakeMl")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_MODEL", "m")
+    for value, on in [("", False), ("false", False), ("TRUE", True), ("true", True)]:
+        monkeypatch.setenv("CLINIC_LLM_RERANK", value)
+        assert (ClinicService.from_env(with_reader=False)._ranker is not None) is on
 
 
 def test_select_builds_the_card_from_the_model_row_found_again_with_reading():
@@ -204,4 +197,3 @@ def test_select_without_reading_or_unknown_to_the_model_uses_our_index():
     svc, _ = service(ml=ml)
     assert run(svc.select("C9", READING)).clinic.name == "우리명단의원"
     assert run(svc.select("C9")).clinic.name == "우리명단의원"
-

@@ -25,10 +25,9 @@ class AdReading(BaseModel):
 
 
 class ClinicStatus(StrEnum):
-    CONFIRMED = "confirmed"  # 확인 → 카드
-    VERIFY = "verify"  # 1위 한 곳(candidates[0])이 맞는지 はい/いいえ로 묻는다 → select / reject
-    CANDIDATES = "candidates"  # 브랜드 확인: 지점 버튼 중에서 고른다 → select
-    NOT_FOUND = "not_found"  # p < thresholds.candidate → '확인하지 못했습니다' 카드
+    CONFIRMED = "confirmed"  # ML 확인 → 카드
+    CANDIDATES = "candidates"  # ML 후보(앞 3개) 또는 브랜드 확인(지점 최대 12개) 버튼 → select
+    NOT_FOUND = "not_found"  # ML 되묻기 → '확인하지 못했습니다' 카드 + 다시 찍기·직접 입력 안내(question)
     READ_FAILED = "read_failed"  # 병원 이름을 읽지 못함 → 웹훅이 되묻기
     ERROR = "error"  # 인식 엔진·ml 오류 → 웹훅은 되묻지 않고 '잠시 후 다시' 안내
 
@@ -61,7 +60,7 @@ class ClinicResult(BaseModel):
     ad_name: str | None = None  # 광고에서 읽은 이름 (공식 명칭과 나란히 보여 줌)
     clinic: ClinicRecord | None = None
     candidates: list[Candidate] = []
-    question: str | None = None  # VERIFY·CANDIDATES에서 버튼 위에 보이는 질문
+    question: str | None = None  # candidates: 버튼 위 질문, not_found: 다시 찍기·직접 입력 안내
     card: ClinicCard | None = None
-    # VERIFY·CANDIDATES에서만: 메인이 사용자 세션에 보관했다가 select·reject에 그대로 돌려준다(clinic은 상태를 저장하지 않음, D3)
+    # candidates에서만: 메인이 보관했다가 select에 그대로 돌려준다(카드를 ML 응답으로 만들 때 필요, clinic은 상태 비저장 D3)
     reading: AdReading | None = None

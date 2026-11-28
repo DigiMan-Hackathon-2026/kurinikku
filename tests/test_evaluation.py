@@ -33,6 +33,6 @@ def test_unlisted_clinic_confirmed_is_wrong_and_not_in_top1_total(tmp_path):
     assert summary["wrong_confirmed"] == 1 and summary["top1_total"] == 0
 
 
-def test_verify_uses_the_asked_clinic_as_top1(tmp_path):
+def test_candidates_use_first_button_as_top1(tmp_path):
     summary, _ = evaluate(svc(0.8, 0.6), load_manifest(manifest(tmp_path, [("a.png", "C1")])))
-    assert summary["top1_correct"] == 1 and summary["status"] == {"verify": 1}
+    assert summary["top1_correct"] == 1 and summary["status"] == {"candidates": 1}

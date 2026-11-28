@@ -39,7 +39,7 @@ def load_manifest(path: Path) -> list[Row]:
 def top1(r: ClinicResult) -> str | None:
     if r.status is ClinicStatus.CONFIRMED:
         return r.clinic.id
-    if r.status in (ClinicStatus.VERIFY, ClinicStatus.CANDIDATES):
+    if r.status is ClinicStatus.CANDIDATES:
         return r.candidates[0].id
     return None
 
