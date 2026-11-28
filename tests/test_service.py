@@ -197,3 +197,27 @@ def test_select_without_reading_or_unknown_to_the_model_uses_our_index():
     svc, _ = service(ml=ml)
     assert run(svc.select("C9", READING)).clinic.name == "우리명단의원"
     assert run(svc.select("C9")).clinic.name == "우리명단의원"
+
+
+def test_translate_is_on_unless_env_is_false(monkeypatch):
+    monkeypatch.setenv("CLINIC_ML_FACTORY", "fakes:FakeMl")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_MODEL", "m")
+    for value, on in [("", True), ("true", True), ("FALSE", False), ("false", False)]:
+        monkeypatch.setenv("CLINIC_LLM_TRANSLATE", value)
+        assert (ClinicService.from_env(with_reader=False)._translator is not None) is on
+
+
+def test_with_ml_server_koreanize_moves_into_the_fallback(monkeypatch, tmp_path):
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "c.db") as db:
+        db.execute("create table meta(key text, value text)")
+        db.execute("insert into meta values ('ref_date', '2026-09-01')")
+    monkeypatch.delenv("CLINIC_ML_FACTORY", raising=False)
+    monkeypatch.setenv("CLINIC_ML_URL", "http://127.0.0.1:8101")
+    monkeypatch.setenv("CLINIC_DB", str(tmp_path / "c.db"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setenv("OPENROUTER_MODEL", "m")
+    svc = ClinicService.from_env(with_reader=False)
+    assert svc._koreanizer is None and svc._ml._koreanizer is not None

@@ -1,6 +1,7 @@
 """chikumyeon-matching ML 서버를 부르는 MlClient (docs/integration_plan.md 9장, decision.md D21).
 
 ML card 값을 그대로 넘긴다(D25). '되묻기'도 그대로 not_found가 되고, SQLite 폴백은 ML 서버가 실패할 때만 쓴다.
+ML은 원문을 받으므로 한글화(LLM)는 폴백으로 갈 때만 한다(D28).
 카드는 ML 응답만으로 만든다(D23·D24). 진료과목은 ML의 주 과목 하나만 쓴다.
 SQLite 명단(2026-09)은 폴백과 id 조회(get_clinic)에만 쓴다.
 ML 서버 API: POST {url}/clinic {"text", "area_hint", "top_k"} (chikumyeon-matching examples/server.py).
@@ -25,8 +26,9 @@ REGISTERED = {"등록": True, "미등록": False}  # '확인필요' 등은 None 
 
 
 class HttpMlClient:
-    def __init__(self, url: str, index: SqliteMl, timeout: float = TIMEOUT_S, post=_post_json):
+    def __init__(self, url: str, index: SqliteMl, timeout: float = TIMEOUT_S, post=_post_json, koreanizer=None):
         self._url, self._index, self._timeout, self._post = url.rstrip("/"), index, timeout, post
+        self._koreanizer = koreanizer  # service.NameKoreanizer. 없으면 폴백도 원문으로만 찾는다
 
     def match_clinic(
         self, name: str, region: str | None, station: str | None, name_ko: str | None = None, region_ko: str | None = None
@@ -37,6 +39,12 @@ class HttpMlClient:
         except Exception:
             # ML README 권고: 받은 글자는 로그에 남기지 않는다. 예외 종류만 남긴다.
             log.warning("ML 서버 실패, SQLite 폴백으로 판정", exc_info=True)
+            if name_ko is None and self._koreanizer is not None:
+                try:
+                    name_ko, ko_region = self._koreanizer.to_korean(name, region)
+                    region_ko = region_ko or ko_region
+                except Exception:
+                    log.warning("폴백 한글화 실패, 원문으로 검색", exc_info=True)
             return self._index.match_clinic(name, region, station, name_ko, region_ko)
         return result
 

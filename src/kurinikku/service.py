@@ -52,6 +52,8 @@ class ClinicService:
 
         LLM은 OPENROUTER_API_KEY와 OPENROUTER_LLM_MODEL(없으면 OPENROUTER_MODEL)이 있을 때만 켠다.
         후보 재정렬은 그중에서도 CLINIC_LLM_RERANK=true일 때만 한다(D25, 기본 끔: 약 5~9초 걸림).
+        이름·주소 번역은 CLINIC_LLM_TRANSLATE=false면 끈다(D28, 기본 켬). 끄면 카드는 한국어 원문만.
+        한글화는 ML 서버를 쓰면 SQLite 폴백으로 갈 때만 한다(ML은 원문을 받음, D28).
         진입점 B만 쓰는 메인은 with_reader=False로 VLM 설정 없이 만든다.
         """
         from kurinikku.llm import OpenAICompatLlm
@@ -61,6 +63,7 @@ class ClinicService:
         if with_reader:
             timeout = float(os.environ.get("CLINIC_VLM_TIMEOUT") or TIMEOUT_MS / 1000)
             reader = GeminiAdReader.from_env() if os.environ.get("CLINIC_VLM") == "gemini" else OpenAICompatAdReader.from_env(timeout)
+        llm = koreanizer = OpenAICompatLlm.from_env_or_none()
         if factory := os.environ.get("CLINIC_ML_FACTORY"):
             module, func = factory.split(":")
             ml = getattr(importlib.import_module(module), func)()
@@ -70,10 +73,11 @@ class ClinicService:
 
             ml = SqliteMl(os.environ.get("CLINIC_DB", "data/clinics.db"))
             if url := os.environ.get("CLINIC_ML_URL"):
-                ml = HttpMlClient(url, ml, float(os.environ.get("CLINIC_ML_TIMEOUT") or TIMEOUT_S))
-        llm = OpenAICompatLlm.from_env_or_none()
+                ml = HttpMlClient(url, ml, float(os.environ.get("CLINIC_ML_TIMEOUT") or TIMEOUT_S), koreanizer=llm)
+                koreanizer = None  # 한글화는 HttpMlClient가 폴백할 때만
         rerank = os.environ.get("CLINIC_LLM_RERANK", "").strip().lower() == "true"
-        return cls(reader, ml, ranker=llm if rerank else None, translator=llm, koreanizer=llm)
+        translate = os.environ.get("CLINIC_LLM_TRANSLATE", "").strip().lower() != "false"
+        return cls(reader, ml, ranker=llm if rerank else None, translator=llm if translate else None, koreanizer=koreanizer)
 
     async def identify_from_image(self, image: bytes, mime_type: str = "image/jpeg", lang: Lang = "ja") -> ClinicResult:
         """[A] 메인이 이미지를 넘김 → clinic이 VLM을 부른다."""

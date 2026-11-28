@@ -73,3 +73,24 @@ def test_server_errors_fall_back_to_sqlite_with_korean_names():
 def test_select_reads_our_index_only():
     ml, _, _ = client()
     assert ml.get_clinic("K1").name == "우리명단의원" and ml.get_clinic("M2") is None
+
+
+class FakeKoreanizer:
+    def __init__(self):
+        self.calls = []
+
+    def to_korean(self, name, region):
+        self.calls.append(name)
+        return "리베리", "홍대"
+
+
+def test_koreanize_only_when_falling_back():
+    ko = FakeKoreanizer()
+    ml, index, _ = client({"card_code": "ask", "prob": 0.1, "candidates": [row("K1")]})
+    ml._koreanizer = ko
+    ml.match_clinic("リベリ", "弘大", None)
+    assert ko.calls == []  # ML이 답하면 한글화 없음
+    ml, index, _ = client(error=TimeoutError())
+    ml._koreanizer = ko
+    ml.match_clinic("リベリ", "弘大", None)
+    assert ko.calls == ["リベリ"] and index.fallback_calls == [("リベリ", "리베리", "홍대")]
