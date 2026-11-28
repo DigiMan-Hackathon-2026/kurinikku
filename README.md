@@ -25,6 +25,10 @@ Node 타입 생성: `uv run python scripts/export_openapi.py` 후 `npx openapi-t
 
 ## Docker
 
+ML 서버(chikumyeon-matching)까지 함께 띄우려면 `hf auth login` 후 `docker compose up --build`를 실행합니다(clinic은 `127.0.0.1:8000`, ML은 compose 내부망). ML 이미지는 비공개 HF 저장소를 받으므로 읽기 권한이 있는 계정이 필요하고, 모델 테스트가 통과해야 만들어집니다.
+
+clinic만 띄우는 경우:
+
 배포 형태는 미정이고, 컨테이너 하나로 돌릴 수 있게만 준비했습니다. `data/`에 공공데이터 CSV가 있어야 하고, 빌드할 때 이미지 안에서 `clinics.db`를 만듭니다(최종 이미지 약 236MB, 비루트 사용자, `/healthz` 헬스체크).
 
 ```bash
