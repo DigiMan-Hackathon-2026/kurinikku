@@ -33,15 +33,6 @@ def specialists_value(specialists: dict[str, int]) -> str | None:
     return "、".join(parts)
 
 
-def surgery_value(r: ClinicRecord) -> str | None:
-    if r.surgery_rooms is None:
-        return None
-    parts = [ja.SURGERY_ROOMS.format(n=r.surgery_rooms)]
-    if r.inpatient_beds is not None:
-        parts.append(ja.INPATIENT_BEDS.format(n=r.inpatient_beds))
-    return "、".join(parts)
-
-
 TRANSLATED = ("name", "address")  # LLM 번역 대상 가변값. 고정 문구는 templates_ja
 
 
@@ -51,24 +42,21 @@ def with_translation(ko: str, translated: str | None) -> str:
 
 
 def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | None = None, translated: dict[str, str] | None = None) -> ClinicCard:
+    """안심 정보 여섯 가지를 항상 같은 순서로: 이름, 주소, 진료과목, 전문의 수, 유치기관 등록, 개설일.
+
+    자료가 없으면 줄을 빼지 않고 '공식 자료에 없음'으로 보여 준다. 무엇을 확인하지 못했는지도 정보이기 때문.
+    """
     t = translated or {}
-    official = f"{ja.OFFICIAL_LABEL}：{with_translation(r.name, t.get('name'))}（{with_translation(r.address, t.get('address'))}）"
-    name_value = f"{ja.AD_LABEL}：{ad_name} → {official}" if ad_name else official
-    facts = [Fact(label=ja.FACT_NAME, value=name_value, source=ja.SOURCE_NAME)]
-
-    opened = "・".join([r.kind, r.district, "、".join(dept_ja(d) for d in r.departments)])
-    if r.opened_on:
-        opened += f"（{opening_period(r.opened_on, today or date.today())}・{r.opened_on:%Y-%m-%d}）"
-    facts.append(Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_OPENED))
-
-    if value := specialists_value(r.specialists):
-        facts.append(Fact(label=ja.FACT_SPECIALISTS, value=value, source=ja.SOURCE_SPECIALISTS))
-
-    registered = ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN
-    facts.append(Fact(label=ja.FACT_REGISTERED, value=registered, source=ja.SOURCE_REGISTERED))
-
-    if "성형외과" in r.departments and (value := surgery_value(r)):
-        facts.append(Fact(label=ja.FACT_SURGERY, value=value, source=ja.SOURCE_SURGERY))
+    name = with_translation(r.name, t.get("name"))
+    opened = f"{r.opened_on:%Y-%m-%d}（{opening_period(r.opened_on, today or date.today())}）" if r.opened_on else ja.NO_INFO
+    facts = [
+        Fact(label=ja.FACT_NAME, value=f"{ja.AD_LABEL}：{ad_name} → {ja.OFFICIAL_LABEL}：{name}" if ad_name else name, source=ja.SOURCE_NAME),
+        Fact(label=ja.FACT_ADDRESS, value=with_translation(r.address, t.get("address")), source=ja.SOURCE_HOSPITAL),
+        Fact(label=ja.FACT_DEPARTMENTS, value="、".join(dept_ja(d) for d in r.departments) or ja.NO_INFO, source=ja.SOURCE_DEPARTMENTS),
+        Fact(label=ja.FACT_SPECIALISTS, value=specialists_value(r.specialists) or ja.NO_INFO, source=ja.SOURCE_DEPARTMENTS),
+        Fact(label=ja.FACT_REGISTERED, value=ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN, source=ja.SOURCE_REGISTERED),
+        Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_HOSPITAL),
+    ]
 
     return ClinicCard(
         title=r.name,

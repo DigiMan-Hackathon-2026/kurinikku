@@ -6,16 +6,20 @@
 TITLE_NOT_FOUND = "確認できませんでした"  # 확인하지 못했습니다
 CANDIDATE_QUESTION = "どちらのクリニックですか？"  # 이 중 어느 곳인가요?
 
-FACT_OPENED = "開設の確認"  # 개설 확인
 FACT_REGISTERED = "外国人患者誘致機関の登録"  # 유치기관 등록
 REGISTERED_YES = "登録リストに掲載されています（日本語での対応可否とは別です）"  # 유치기관 목록에 등록되어 있음 (일본어 응대 여부와는 별개)
 REGISTERED_UNKNOWN = "リストで確認できませんでした"  # 목록에서 확인하지 못했습니다
-OPENED_ON = "開設日"  # 개설일
+# 안심 정보 여섯 가지 (카드에 이 순서로)
+FACT_NAME = "名称"  # 이름
+FACT_ADDRESS = "住所"  # 주소
+FACT_DEPARTMENTS = "診療科目"  # 진료과목
 FACT_SPECIALISTS = "専門医の数"  # 전문의 수
+FACT_OPENED = "開設日"  # 개설일
+NO_INFO = "公式資料に記載がありません"  # 공식 자료에 없음
 PERSON_UNIT = "名"
 
-SOURCE_OPENED = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
-SOURCE_SPECIALISTS = "健康保険審査評価院（HIRA）診療科目情報"  # 심평원 진료과목정보
+SOURCE_HOSPITAL = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
+SOURCE_DEPARTMENTS = "健康保険審査評価院（HIRA）診療科目情報"  # 심평원 진료과목정보
 SOURCE_REGISTERED = "韓国保健産業振興院 外国人患者誘致機関現況"  # 한국보건산업진흥원 외국인환자 유치기관 현황
 
 UNCONFIRMED = [
@@ -29,7 +33,6 @@ UNCONFIRMED = [
 NEXT_HINT = "施術のあと処方箋や薬を受け取ったら、写真を送ってください"  # 시술 뒤 처방전이나 약을 받으면 사진을 보내 주세요
 FOOTER = "公式資料で確認できた事実のみを表示しています。施術が適切かどうかは医師にご相談ください。"  # 하단 문구
 
-FACT_NAME = "広告の名前と公式名称"  # 광고 이름과 공식 명칭
 AD_LABEL = "広告"  # 광고
 OFFICIAL_LABEL = "公式名簿"  # 공식 명단
 SOURCE_NAME = "広告写真 / 健康保険審査評価院（HIRA）病院情報サービス"  # 광고 사진 / 심평원 병원정보서비스
@@ -37,10 +40,6 @@ OPENED_YEARS = "開院{n}年目"  # 개원 N년째
 OPENED_MONTHS = "開院{n}か月"  # 개원 N개월
 OPENED_UNDER_MONTH = "開院1か月未満"  # 개원 1개월 미만
 FIELD_SPECIALIST = "{dept}専門医 {n}名"  # 피부과·성형외과 전문의 N명 (0명도 표시)
-FACT_SURGERY = "手術施設"  # 수술 시설
-SURGERY_ROOMS = "手術室 {n}室"  # 수술실 N실
-INPATIENT_BEDS = "入院病床 {n}床"  # 입원 병상 N개
-SOURCE_SURGERY = "健康保険審査評価院（HIRA）施設情報"  # 심평원 시설정보
 
 # 심평원 진료과목명 → 일본어. 없는 과목은 한국어 그대로 보여 준다.
 DEPARTMENTS = {
