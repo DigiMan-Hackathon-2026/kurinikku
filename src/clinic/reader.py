@@ -3,15 +3,7 @@
 import os
 from typing import Protocol
 
-from pydantic import BaseModel
-
-
-class AdReading(BaseModel):
-    clinic_name: str | None  # 광고에 적힌 그대로. 못 읽으면 None → READ_FAILED
-    region_hint: str | None = None  # 동네·구 (예: 江南)
-    station_hint: str | None = None  # 역 이름
-    treatment: str | None = None
-    ad_text: str = ""
+from clinic.contracts import AdReading
 
 
 class ClinicAdReader(Protocol):
@@ -19,9 +11,11 @@ class ClinicAdReader(Protocol):
 
 
 PROMPT = """This is a screenshot of a clinic advertisement or booking page aimed at Japanese visitors to Seoul.
-Extract exactly what is written; do not guess or translate.
+Extract exactly what is written; do not guess or translate (only name_ko and region_ko are Korean renderings).
 - clinic_name: the clinic's name as written (Japanese, English or Korean). null if no clinic name is visible.
+- name_ko: the clinic's name in Korean Hangul as it would appear on its Korean signboard (e.g. JK整形外科 -> 제이케이성형외과). null if clinic_name is null.
 - region_hint: area/district written in the ad (e.g. 江南, 明洞, 강남구), else null.
+- region_ko: region_hint in Korean Hangul (e.g. 江南 -> 강남), else null.
 - station_hint: nearest station written in the ad, else null.
 - treatment: advertised treatment, else null.
 - ad_text: all visible text."""
@@ -60,7 +54,7 @@ class GeminiAdReader:
 
 
 JSON_HINT = (
-    "\nReply with one JSON object only, keys: clinic_name, region_hint, station_hint, treatment, ad_text"
+    "\nReply with one JSON object only, keys: clinic_name, name_ko, region_hint, region_ko, station_hint, treatment, ad_text"
     " (strings, or null when not visible)."
 )
 
@@ -72,6 +66,14 @@ def _post_json(url: str, headers: dict, body: dict, timeout: float) -> dict:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as res:
         return json.loads(res.read())
+
+
+def message_text(res: dict) -> str:
+    """Chat Completions 응답의 본문. 일부 모델은 json_object여도 코드 펜스로 감싼다."""
+    text = res["choices"][0]["message"]["content"].strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1].rsplit("```", 1)[0]
+    return text
 
 
 class OpenAICompatAdReader:
@@ -102,10 +104,7 @@ class OpenAICompatAdReader:
         }
         headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         res = self._post(f"{self._base_url}/chat/completions", headers, body, self._timeout)
-        text = res["choices"][0]["message"]["content"].strip()
-        if text.startswith("```"):  # 일부 모델은 json_object여도 코드 펜스로 감싼다
-            text = text.split("\n", 1)[1].rsplit("```", 1)[0]
-        reading = AdReading.model_validate_json(text)
+        reading = AdReading.model_validate_json(message_text(res))
         if reading.clinic_name is not None and not reading.clinic_name.strip():
             reading.clinic_name = None
         return reading

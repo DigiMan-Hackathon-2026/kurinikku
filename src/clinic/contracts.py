@@ -2,10 +2,26 @@
 
 from datetime import date
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel
 
 from clinic._ml_contract import ClinicRecord
+
+
+Lang = Literal["ja"]  # 카드 언어. 고정 문구는 templates_<lang>.py, 지금은 ja만
+
+
+class AdReading(BaseModel):
+    """광고에서 읽은 피처. 메인이 VLM을 직접 부르면(진입점 B) 이 형태로 넘긴다."""
+
+    clinic_name: str | None  # 광고에 적힌 그대로. 못 읽으면 None → READ_FAILED
+    name_ko: str | None = None  # 한글 표기 추정 (JK整形外科 → 제이케이성형외과). 없으면 clinic이 LLM으로 채움
+    region_hint: str | None = None  # 동네·구 (예: 江南)
+    region_ko: str | None = None  # 지역의 한글 표기 (江南 → 강남)
+    station_hint: str | None = None  # 역 이름
+    treatment: str | None = None
+    ad_text: str = ""
 
 
 class ClinicStatus(StrEnum):
