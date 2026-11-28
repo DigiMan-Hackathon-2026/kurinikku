@@ -1,10 +1,10 @@
 # 로컬에서 clinic + ML 서버를 함께 띄운다(배포 형태 미정, decision.md D19·D21).
 #
-#   docker compose up --build        # http://localhost:8000 (clinic)
+#   docker compose up --build        # clinic http://127.0.0.1:8000, ML http://127.0.0.1:8101
 #
 # ML 이미지는 비공개 HF 저장소를 내려받으므로 먼저 `hf auth login`이 필요하다.
 # 그 토큰 파일은 빌드 secret으로만 쓰이고 이미지에 남지 않는다.
-# 인증 없음(프로토타입, D22): ML은 compose 내부망에만 열고, clinic 포트도 공용 네트워크에 열지 않는다.
+# 인증 없음(프로토타입, D22): ML(8101)·clinic(8000) 모두 127.0.0.1에만 열고 공용 네트워크에 열지 않는다.
 
 services:
   ml:
@@ -12,12 +12,13 @@ services:
     build:
       context: ml
       secrets: [hf_token]
-    expose: ["8001"]
+    # line-agent도 같은 ML 서버를 직접 부른다(ANSIM_MATCHING_URL=http://127.0.0.1:8101). 이 컴퓨터에서만 연다
+    ports: ["127.0.0.1:8101:8101"]
   clinic:
     build: .
     env_file: .env
     environment:
-      CLINIC_ML_URL: http://ml:8001
+      CLINIC_ML_URL: http://ml:8101
       CLINIC_VLM_TIMEOUT: "30"  # 현재 VLM은 3초 안에 응답하지 못한다(D12)
     # 인증이 없으므로 이 컴퓨터에서만 열린다. 다른 호스트의 Node가 불러야 하면 인증(CLINIC_API_TOKEN)을 켜고 바꾼다
     ports: ["127.0.0.1:8000:8000"]

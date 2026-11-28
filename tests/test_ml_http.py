@@ -33,13 +33,13 @@ def client(response=None, error=None, index=None):
         return response
 
     index = index or FakeIndex()
-    return HttpMlClient("http://ml:8001/", index, post=post), index, sent
+    return HttpMlClient("http://ml:8101/", index, post=post), index, sent
 
 
 def test_sends_original_text_and_area_and_follows_verdict():
     ml, _, sent = client({"card_code": "confirm", "prob": 0.97, "candidates": [row("K1"), row("M2", 0.99)]})
     m = ml.match_clinic("ホンデid医院", "弘大", None, name_ko="홍대아이디", region_ko="홍대")
-    assert sent["url"] == "http://ml:8001/clinic" and sent["body"] == {"text": "ホンデid医院", "area_hint": "弘大", "top_k": 20}
+    assert sent["url"] == "http://ml:8101/clinic" and sent["body"] == {"text": "ホンデid医院", "area_hint": "弘大", "top_k": 20}
     assert m.verdict == "confirm" and [c.id for c in m.candidates] == ["K1", "M2"]
     assert m.candidates[0].p == 0.97 and m.candidates[1].p == 0.97  # 원점수 0.99도 1등 확률 이하로
 

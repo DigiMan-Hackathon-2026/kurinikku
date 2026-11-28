@@ -1,7 +1,7 @@
 # chikumyeon-matching ML 서버 (decision.md D21). clinic(kurinikku)과 약 모듈(kusuri)이 함께 부른다.
 #
 #   docker build --secret id=hf_token,src=$HOME/.cache/huggingface/token -t chikumyeon-ml ml
-#   docker run -p 8001:8001 chikumyeon-ml          # POST /clinic, POST /drug
+#   docker run -p 127.0.0.1:8101:8101 chikumyeon-ml          # POST /clinic, POST /drug
 #
 # 비공개 HF 저장소라 읽기 토큰이 필요하다. 토큰은 빌드 중 secret으로만 쓰고 이미지 레이어에 남기지 않는다.
 # 인증 없음(프로토타입, D22): 이 포트를 공용 네트워크에 열지 않는다.
@@ -26,7 +26,7 @@ RUN python tests/run_tests.py
 
 RUN useradd --create-home --uid 10001 app
 USER app
-EXPOSE 8001
+EXPOSE 8101
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
-    CMD ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8001), 3)"]
-CMD ["uvicorn", "examples.server:app", "--host", "0.0.0.0", "--port", "8001"]
+    CMD ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8101), 3)"]
+CMD ["uvicorn", "examples.server:app", "--host", "0.0.0.0", "--port", "8101"]
