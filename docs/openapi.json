@@ -471,28 +471,6 @@
             ],
             "title": "Is Registered"
           },
-          "surgery_rooms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Surgery Rooms"
-          },
-          "inpatient_beds": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inpatient Beds"
-          },
           "ref_date": {
             "type": "string",
             "format": "date",
@@ -579,6 +557,28 @@
                 "type": "null"
               }
             ]
+          },
+          "none_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "None Label"
+          },
+          "none_reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "None Reply"
           }
         },
         "type": "object",

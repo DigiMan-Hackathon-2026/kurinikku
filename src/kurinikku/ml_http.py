@@ -1,6 +1,6 @@
 """chikumyeon-matching ML 서버를 부르는 MlClient (docs/integration_plan.md 9장, decision.md D21).
 
-ML card 값을 그대로 넘긴다(D25). '되묻기'도 그대로 not_found가 되고, SQLite 폴백은 ML 서버가 실패할 때만 쓴다.
+ML card 값을 그대로 넘긴다(D25). '되묻기'는 maybe(확률 0.3 이상, 후보 3개)만 후보로 넘긴다(D29). SQLite 폴백은 ML 서버가 실패할 때만 쓴다.
 ML은 원문을 받으므로 한글화(LLM)는 폴백으로 갈 때만 한다(D28).
 카드는 ML 응답만으로 만든다(D23·D24). 진료과목은 ML의 주 과목 하나만 쓴다.
 SQLite 명단(2026-09)은 폴백과 id 조회(get_clinic)에만 쓴다.
@@ -65,7 +65,8 @@ class HttpMlClient:
         verdict = res["card_code"]
         if verdict not in VERDICTS:
             raise ValueError(f"모르는 판정: {verdict}")
-        rows = res.get("branches") if verdict == "brand_confirm" else res.get("candidates")
+        # 되묻기의 candidates는 확률이 낮은 검색 결과라 쓰지 않는다. ML이 고른 maybe만(없으면 빈 목록 → not_found)
+        rows = {"brand_confirm": res.get("branches"), "ask": res.get("maybe")}.get(verdict, res.get("candidates"))
         prob = min(max(float(res["prob"]), 0.0), 1.0)
         candidates = []
         for i, row in enumerate(rows or []):

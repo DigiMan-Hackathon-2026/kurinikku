@@ -65,3 +65,6 @@ class ClinicResult(BaseModel):
     card: ClinicCard | None = None
     # candidates에서만: 메인이 보관했다가 select에 그대로 돌려준다(카드를 ML 응답으로 만들 때 필요, clinic은 상태 비저장 D3)
     reading: AdReading | None = None
+    # candidates에서만: 후보 버튼 끝에 둘 "여기에 없어요" 버튼과, 눌렀을 때 보여 줄 안내(다시 찍기·직접 입력)
+    none_label: str | None = None
+    none_reply: str | None = None

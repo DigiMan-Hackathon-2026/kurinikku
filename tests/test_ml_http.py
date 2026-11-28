@@ -58,9 +58,12 @@ def test_brand_confirm_uses_branches():
     assert m.verdict == "brand_confirm" and [c.id for c in m.candidates] == ["B1", "B2"]
 
 
-def test_ask_is_passed_through_without_fallback():
+def test_ask_is_passed_through_without_fallback_using_maybe_only():
     ml, index, _ = client({"card_code": "ask", "prob": 0.1, "candidates": [row("K1")]})
-    assert ml.match_clinic("リベリ", "弘大", None).verdict == "ask" and index.fallback_calls == []
+    m = ml.match_clinic("リベリ", "弘大", None)
+    assert m.verdict == "ask" and m.candidates == [] and index.fallback_calls == []  # maybe 없음 → 후보 없음
+    ml, _, _ = client({"card_code": "ask", "prob": 0.37, "candidates": [row("K1"), row("M2")], "maybe": [row("M2"), row("K1")]})
+    assert [c.id for c in ml.match_clinic("dod", None, None).candidates] == ["M2", "K1"]
 
 
 def test_server_errors_fall_back_to_sqlite_with_korean_names():

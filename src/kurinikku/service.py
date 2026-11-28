@@ -159,9 +159,16 @@ class ClinicService:
             return await self._confirmed(picked[0].record, ad_name, lang)
         if status is ClinicStatus.CANDIDATES:
             if match.verdict == "brand_confirm":
-                return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=ja.BRANCH_QUESTION, reading=reading)
-            picked = (await self._rerank(reading, picked))[:MAX_CANDIDATES]  # 재정렬은 CLINIC_LLM_RERANK=true일 때만(ranker)
-            return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=ja.CANDIDATE_QUESTION, reading=reading)
+                question = ja.BRANCH_QUESTION
+            elif match.verdict == "ask":  # maybe: ML이 고른 순서 그대로(재정렬 없음)
+                question, picked = ja.MAYBE_QUESTION, picked[:MAX_CANDIDATES]
+            else:
+                question = ja.CANDIDATE_QUESTION
+                picked = (await self._rerank(reading, picked))[:MAX_CANDIDATES]  # 재정렬은 CLINIC_LLM_RERANK=true일 때만(ranker)
+            return ClinicResult(
+                status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=question, reading=reading,
+                none_label=ja.NONE_LABEL, none_reply=ja.RETRY_PROMPT,
+            )
         return ClinicResult(status=status, ad_name=ad_name, card=not_found_card(), question=ja.RETRY_PROMPT)
 
     async def _confirmed(self, record: ClinicRecord, ad_name: str | None, lang: Lang) -> ClinicResult:

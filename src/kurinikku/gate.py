@@ -1,11 +1,11 @@
-"""판정 (decision.md D25). ML 응답의 card 값대로 나누고, card가 없으면(SQLite 폴백) 1위 확률로 정한다.
+"""판정 (decision.md D25, D29). ML 응답의 card 값대로 나누고, card가 없으면(SQLite 폴백) 1위 확률로 정한다.
 
 | ML card     | 응답                                            |
 |-------------|-------------------------------------------------|
 | 확인        | confirmed: 1위로 안심 정보 카드                 |
 | 브랜드 확인 | candidates: 지점 버튼(최대 12개) "어느 지점인가요?" |
 | 후보        | candidates: 앞 3개 버튼                          |
-| 되묻기      | not_found: "확인하지 못했어요" + 다시 찍기·직접 입력 |
+| 되묻기      | maybe(확률 0.3 이상) 있으면 candidates: 「もしかして」 버튼 3개, 없으면 not_found |
 """
 
 from kurinikku._ml_contract import MatchCandidate, MatchResult
@@ -22,7 +22,7 @@ def gate(match: MatchResult) -> tuple[ClinicStatus, list[MatchCandidate]]:
         confirm = found and ranked[0].p >= match.thresholds.confirm
     else:
         ranked = list(match.candidates)  # 모델 순서 유지
-        found = bool(ranked) and match.verdict != "ask"
+        found = bool(ranked)  # 되묻기는 ml_http가 maybe 행만 넣는다(ML v1.2.1). 비어 있으면 not_found
         confirm = found and match.verdict == "confirm"
     if not found:
         return ClinicStatus.NOT_FOUND, []

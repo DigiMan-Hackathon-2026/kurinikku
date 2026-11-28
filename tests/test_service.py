@@ -163,10 +163,18 @@ def test_confirm_card_shows_the_card_right_away_even_if_llm_disagrees():
     assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CONFIRMED
 
 
-def test_ask_card_is_not_found_with_retry_prompt():
-    svc, _ = service(ml=FakeMl(match(0.8, verdict="ask")))
+def test_ask_without_maybe_is_not_found_with_retry_prompt():
+    svc, _ = service(ml=FakeMl(match(verdict="ask")))
     r = run(svc.identify_from_image(b"img"))
     assert r.status is ClinicStatus.NOT_FOUND and r.card.title == ja.TITLE_NOT_FOUND and r.question == ja.RETRY_PROMPT
+
+
+def test_ask_with_maybe_asks_maybe_in_model_order_with_a_none_button():
+    llm = FakeLlm(order=["C3", "C2", "C1"])
+    svc, _ = service(ml=FakeMl(match(0.4, 0.3, 0.2, 0.1, verdict="ask")), llm=llm)
+    r = run(svc.identify_from_image(b"img"))
+    assert r.status is ClinicStatus.CANDIDATES and r.question == ja.MAYBE_QUESTION and "rerank" not in llm.calls
+    assert [c.id for c in r.candidates] == ["C1", "C2", "C3"] and r.none_label == ja.NONE_LABEL and r.none_reply == ja.RETRY_PROMPT
 
 
 def test_rerank_reorders_candidate_buttons_when_a_ranker_is_given():

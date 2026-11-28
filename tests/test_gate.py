@@ -25,10 +25,14 @@ def test_confirmed_returns_only_top():
 
 @pytest.mark.parametrize(
     ("verdict", "status"),
-    [("confirm", ClinicStatus.CONFIRMED), ("candidates", ClinicStatus.CANDIDATES), ("brand_confirm", ClinicStatus.CANDIDATES), ("ask", ClinicStatus.NOT_FOUND)],
+    [("confirm", ClinicStatus.CONFIRMED), ("candidates", ClinicStatus.CANDIDATES), ("brand_confirm", ClinicStatus.CANDIDATES), ("ask", ClinicStatus.CANDIDATES)],  # ask의 행은 maybe
 )
 def test_model_card_decides_regardless_of_p(verdict, status):
     assert gate(match(0.3, 0.99, verdict=verdict))[0] is status
+
+
+def test_ask_without_maybe_is_not_found():
+    assert gate(match(verdict="ask")) == (ClinicStatus.NOT_FOUND, [])
 
 
 def test_model_order_is_kept():
