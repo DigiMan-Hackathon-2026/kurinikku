@@ -18,8 +18,8 @@ log = logging.getLogger(__name__)
 TIMEOUT_S = 3.0  # CLINIC_ML_TIMEOUT. 모델은 한 건 약 0.1초
 TOP_K = 20
 VERDICTS = {"confirm", "brand_confirm", "candidates", "ask"}
-THRESHOLDS = Thresholds(confirm=0.955)  # 모델 card.json. 판정은 verdict가 하므로 기록용
-MODEL_VERSION = "chikumyeon-matching"
+THRESHOLDS = Thresholds(confirm=0.93)  # 모델 card.json(v1.2.0). 판정은 verdict가 하므로 기록용
+MODEL_VERSION = "chikumyeon-matching@v1.2.0"
 ML_REF_DATE = date(2025, 12, 31)  # ML 명단 기준일. 카드에 이 날짜로 표시
 REGISTERED = {"등록": True, "미등록": False}  # '확인필요' 등은 None (카드는 '확인하지 못함')
 
