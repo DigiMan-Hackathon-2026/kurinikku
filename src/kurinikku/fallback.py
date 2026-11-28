@@ -28,10 +28,8 @@ SCHEMA = """
 create table meta(key text primary key, value text);
 create table clinics(
     id text primary key, name text, name_norm text, kind text, district text, dong text, address text,
-    opened_on text, surgery_rooms integer, inpatient_beds integer, is_registered integer
+    opened_on text, surgery_rooms integer, inpatient_beds integer, is_registered integer, main_dept text
 );
-create table departments(id text, dept text, specialists integer);
-create index departments_id on departments(id);
 create virtual table clinics_fts using fts5(id unindexed, name_norm, tokenize='trigram');
 """
 
@@ -63,6 +61,23 @@ def _region(region_hint: str | None) -> str:
     """'서울 강남역' → '강남'. 넓은 지역(서울)과 끝의 '역'은 비교에서 뺀다."""
     region = re.sub(r"[\W_]|서울특별시|서울시|서울", "", unicodedata.normalize("NFKC", region_hint or ""))
     return region.removesuffix("역")
+
+
+def main_dept(name: str, kind: str, specialists: dict[str, int]) -> str:
+    """주 진료과목 하나. ML 명단의 규칙(표시과목 기준)을 우리 자료로 흉내 낸다.
+
+    ML: 이름에 '성형'이 있거나 성형외과만 있으면 성형외과, 피부과가 있거나 이름에 '피부'가 있으면 피부과, 아니면 일반의.
+    우리 자료에는 표시과목이 없어 전문의가 있는 과목을 표시과목으로 본다. ML처럼 의원은 이 두 과가 아니면 일반의.
+    ML 명단 밖의 병원·치과·한의원 등은 전문의가 가장 많은 과목(없으면 첫 과목).
+    """
+    has = {d for d, n in specialists.items() if n > 0}
+    if "성형" in name or ("성형외과" in has and "피부과" not in has):
+        return "성형외과"
+    if "피부" in name or "피부과" in has:
+        return "피부과"
+    if kind == "의원":
+        return "일반의"
+    return max(has, key=lambda d: specialists[d]) if has else next(iter(specialists), "")
 
 
 # ---- 빌드 (scripts/build_index.py가 부름) ----
@@ -103,6 +118,10 @@ def build(data_dir: Path, db_path: Path) -> int:
     # 유치기관 현황에는 기관 ID가 없어 서울·정규화 이름으로 붙인다. 같은 이름이 둘 이상이면 어느 지점인지 몰라 NULL.
     registered = {normalize(r["상호명"]) for r in _rows(_one(data_dir, "*외국인환자 유치기관 현황*.csv")) if r["지역"] == "서울" and r["상태"] == "유지"}
     same_name = Counter(norm.values())
+    specialists: dict[str, dict[str, int]] = {}  # 주 진료과목을 정하는 데만 쓰고 저장하지 않는다
+    for r in _rows(_one(data_dir, "5.*진료과목정보*.csv")):
+        if r["암호화요양기호"] in seoul:
+            specialists.setdefault(r["암호화요양기호"], {})[r["진료과목코드명"]] = _int(r["과목별 전문의수"])
 
     db_path.unlink(missing_ok=True)
     with sqlite3.connect(db_path) as db:
@@ -112,19 +131,12 @@ def build(data_dir: Path, db_path: Path) -> int:
             n = norm[i]
             is_registered = None if same_name[n] > 1 else n in registered
             surgery, beds = facilities.get(i, (None, None))
+            dept = main_dept(r["요양기관명"], r["종별코드명"], specialists.get(i, {}))
             db.execute(
-                "insert into clinics values (?,?,?,?,?,?,?,?,?,?,?)",
-                (i, r["요양기관명"], n, r["종별코드명"], r["시군구코드명"], r["읍면동"], r["주소"], r["개설일자"] or None, surgery, beds, is_registered),
+                "insert into clinics values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (i, r["요양기관명"], n, r["종별코드명"], r["시군구코드명"], r["읍면동"], r["주소"], r["개설일자"] or None, surgery, beds, is_registered, dept),
             )
             db.execute("insert into clinics_fts values (?, ?)", (i, n))
-        db.executemany(
-            "insert into departments values (?,?,?)",
-            (
-                (r["암호화요양기호"], r["진료과목코드명"], _int(r["과목별 전문의수"]))
-                for r in _rows(_one(data_dir, "5.*진료과목정보*.csv"))
-                if r["암호화요양기호"] in seoul
-            ),
-        )
     return len(seoul)
 
 
@@ -170,7 +182,6 @@ class SqliteMl:
         ).fetchall()
 
     def _record(self, r: sqlite3.Row) -> ClinicRecord:
-        depts = self._db.execute("select dept, specialists from departments where id = ?", (r["id"],)).fetchall()
         return ClinicRecord(
             id=r["id"],
             name=r["name"],
@@ -178,8 +189,7 @@ class SqliteMl:
             dong=r["dong"],
             address=r["address"],
             kind=r["kind"],
-            departments=[d["dept"] for d in depts],
-            specialists={d["dept"]: d["specialists"] for d in depts},
+            departments=[r["main_dept"]] if r["main_dept"] else [],
             opened_on=date.fromisoformat(r["opened_on"]) if r["opened_on"] else None,
             is_registered=None if r["is_registered"] is None else bool(r["is_registered"]),
             surgery_rooms=r["surgery_rooms"],

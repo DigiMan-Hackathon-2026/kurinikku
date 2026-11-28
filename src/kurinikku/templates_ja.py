@@ -10,17 +10,14 @@ BRANCH_QUESTION = "どちらの店舗ですか？"  # 어느 지점인가요? (�
 FACT_REGISTERED = "外国人患者誘致機関の登録"  # 유치기관 등록
 REGISTERED_YES = "登録リストに掲載されています（日本語での対応可否とは別です）"  # 유치기관 목록에 등록되어 있음 (일본어 응대 여부와는 별개)
 REGISTERED_UNKNOWN = "リストで確認できませんでした"  # 목록에서 확인하지 못했습니다
-# 안심 정보 여섯 가지 (카드에 이 순서로)
+# 안심 정보 다섯 가지 (카드에 이 순서로, D24)
 FACT_NAME = "名称"  # 이름
 FACT_ADDRESS = "住所"  # 주소
-FACT_DEPARTMENTS = "診療科目"  # 진료과목
-FACT_SPECIALISTS = "専門医の数"  # 전문의 수
+FACT_DEPARTMENTS = "主な診療科目"  # 주 진료과목
 FACT_OPENED = "開設日"  # 개설일
 NO_INFO = "公式資料に記載がありません"  # 공식 자료에 없음
-PERSON_UNIT = "名"
 
 SOURCE_HOSPITAL = "健康保険審査評価院（HIRA）病院情報サービス"  # 심평원 병원정보서비스
-SOURCE_DEPARTMENTS = "健康保険審査評価院（HIRA）診療科目情報"  # 심평원 진료과목정보
 SOURCE_REGISTERED = "韓国保健産業振興院 外国人患者誘致機関現況"  # 한국보건산업진흥원 외국인환자 유치기관 현황
 
 UNCONFIRMED = [
@@ -40,7 +37,6 @@ SOURCE_NAME = "広告写真 / 健康保険審査評価院（HIRA）病院情報�
 OPENED_YEARS = "開院{n}年目"  # 개원 N년째
 OPENED_MONTHS = "開院{n}か月"  # 개원 N개월
 OPENED_UNDER_MONTH = "開院1か月未満"  # 개원 1개월 미만
-FIELD_SPECIALIST = "{dept}専門医 {n}名"  # 피부과·성형외과 전문의 N명 (0명도 표시)
 
 # 심평원 진료과목명 → 일본어. 없는 과목은 한국어 그대로 보여 준다.
 DEPARTMENTS = {

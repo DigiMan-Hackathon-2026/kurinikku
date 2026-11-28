@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from kurinikku import templates_ja as ja
-from kurinikku.card import candidate_buttons, confirmed_card, not_found_card, opening_period, specialists_value
+from kurinikku.card import candidate_buttons, confirmed_card, not_found_card, opening_period
 from fakes import match, record
 
 TODAY = date(2026, 11, 27)
@@ -23,7 +23,7 @@ def labels(card):
     "card",
     [
         confirmed_card(record(), "デイビュークリニック", TODAY),
-        confirmed_card(record(is_registered=None, specialists={"피부과": 0}), None, TODAY),
+        confirmed_card(record(is_registered=None), None, TODAY),
         not_found_card(),
     ],
 )
@@ -33,16 +33,17 @@ def test_no_banned_or_signal_words_and_no_blank_fields(card):
     assert all(f.value for f in card.facts)
 
 
-SIX = [ja.FACT_NAME, ja.FACT_ADDRESS, ja.FACT_DEPARTMENTS, ja.FACT_SPECIALISTS, ja.FACT_REGISTERED, ja.FACT_OPENED]
+FIVE = [ja.FACT_NAME, ja.FACT_ADDRESS, ja.FACT_DEPARTMENTS, ja.FACT_REGISTERED, ja.FACT_OPENED]
 
 
-def test_card_always_has_the_six_facts_in_order():
-    assert labels(confirmed_card(record(), "デイビュー", TODAY)) == SIX
-    bare = record(specialists={})
+def test_card_always_has_the_five_facts_in_order_without_specialists():
+    assert labels(confirmed_card(record(), "デイビュー", TODAY)) == FIVE
+    bare = record()
     bare.departments, bare.opened_on = [], None
     card = confirmed_card(bare, None, TODAY)
-    assert labels(card) == SIX
-    assert [f.value for f in card.facts[2:4]] + [card.facts[5].value] == [ja.NO_INFO] * 3
+    assert labels(card) == FIVE
+    assert [card.facts[2].value, card.facts[4].value] == [ja.NO_INFO] * 2
+    assert "専門医" not in all_text(card)
 
 
 def test_values_are_name_address_departments_and_opening_date():
@@ -50,7 +51,13 @@ def test_values_are_name_address_departments_and_opening_date():
     assert "デイビュークリニック" in f[0].value and "데이뷰의원" in f[0].value
     assert f[1].value == "서울특별시 강남구 도산대로 118／ソウル 江南区"
     assert f[2].value == "皮膚科"
-    assert f[5].value == "2019-03-02（開院8年目）"
+    assert f[4].value == "2019-03-02（開院8年目）"
+
+
+def test_only_the_main_department_is_shown():
+    r = record()
+    r.departments = ["성형외과", "피부과"]
+    assert confirmed_card(r, today=TODAY).facts[2].value == "形成外科"
 
 
 def test_without_ad_name_shows_only_the_official_name():
@@ -63,15 +70,6 @@ def test_without_ad_name_shows_only_the_official_name():
 )
 def test_opening_period(opened, text):
     assert opening_period(opened, TODAY) == text
-
-
-def test_derm_and_plastic_specialists_always_first_with_zero():
-    assert specialists_value({"내과": 1, "피부과": 0}) == "皮膚科専門医 0名、形成外科専門医 0名、内科 1名"
-
-
-def test_other_departments_only_when_they_have_specialists():
-    assert specialists_value({"성형외과": 2, "내과": 0}) == "皮膚科専門医 0名、形成外科専門医 2名"
-    assert specialists_value({}) is None
 
 
 @pytest.mark.parametrize("flag", [None, False])

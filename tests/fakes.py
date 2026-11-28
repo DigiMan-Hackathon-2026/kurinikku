@@ -3,7 +3,7 @@ from datetime import date
 from kurinikku._ml_contract import ClinicRecord, MatchCandidate, MatchResult, Thresholds
 
 
-def record(id: str = "C1", name: str = "데이뷰의원", is_registered: bool | None = True, specialists: dict[str, int] | None = None) -> ClinicRecord:
+def record(id: str = "C1", name: str = "데이뷰의원", is_registered: bool | None = True) -> ClinicRecord:
     return ClinicRecord(
         id=id,
         name=name,
@@ -12,7 +12,6 @@ def record(id: str = "C1", name: str = "데이뷰의원", is_registered: bool | 
         address="서울특별시 강남구 도산대로 118",
         kind="의원",
         departments=["피부과"],
-        specialists=specialists or {},
         opened_on=date(2019, 3, 2),
         is_registered=is_registered,
         ref_date=date(2025, 12, 31),

@@ -1,7 +1,7 @@
 """chikumyeon-matching ML 서버를 부르는 MlClient (docs/integration_plan.md 9장, decision.md D21).
 
 ML 판정이 1차이고, 서버가 실패하거나 '되묻기'(명단에서 못 찾음)를 내면 SQLite 폴백으로 다시 찾는다.
-카드는 ML 응답만으로 만든다(D23). ML에 없는 전문의 수는 '기재 없음', 진료과목은 주 과목 하나다.
+카드는 ML 응답만으로 만든다(D23·D24). 진료과목은 ML의 주 과목 하나만 쓴다.
 SQLite 명단(2026-09)은 폴백과 id 조회(get_clinic)에만 쓴다.
 ML 서버 API: POST {url}/clinic {"text", "area_hint", "top_k"} (chikumyeon-matching examples/server.py).
 """
@@ -69,7 +69,7 @@ class HttpMlClient:
             dong="",
             address=row.get("address") or "",
             kind="의원",  # ML 명단은 의원만 담는다
-            departments=[d for d in [row.get("departments")] if d],  # 주 과목 하나. 전문의 수(specialists)는 ML에 없다
+            departments=[d for d in [row.get("departments")] if d],  # ML의 주 과목 하나
             opened_on=date.fromisoformat(opened) if len(opened) == 10 else None,
             is_registered=REGISTERED.get(row.get("foreign_patient_registered") or ""),
             ref_date=ML_REF_DATE,

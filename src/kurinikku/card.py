@@ -7,9 +7,6 @@ from kurinikku._ml_contract import ClinicRecord, MatchCandidate
 from kurinikku.contracts import Candidate, ClinicCard, Fact
 
 LABEL_MAX = 20  # LINE Quick Reply 라벨 길이 제한
-# 클리닉 범위가 이 두 과로 정해지므로 항상 먼저, 0명도 보여 준다. 시술이 두 과에 겹쳐 광고로 한쪽을 고르지 않는다.
-FOCUS = ("피부과", "성형외과")
-
 
 def dept_ja(dept: str) -> str:
     return ja.DEPARTMENTS.get(dept, dept)
@@ -24,15 +21,6 @@ def opening_period(opened_on: date, today: date) -> str:
     return ja.OPENED_YEARS.format(n=months // 12 + 1)
 
 
-def specialists_value(specialists: dict[str, int]) -> str | None:
-    """피부과·성형외과는 0명이어도 먼저, 나머지는 전문의가 있는 과목만. 과목 정보가 없으면 None."""
-    if not specialists:
-        return None
-    parts = [ja.FIELD_SPECIALIST.format(dept=dept_ja(d), n=specialists.get(d, 0)) for d in FOCUS]
-    parts += [f"{dept_ja(d)} {n}{ja.PERSON_UNIT}" for d, n in specialists.items() if n > 0 and d not in FOCUS]
-    return "、".join(parts)
-
-
 TRANSLATED = ("name", "address")  # LLM 번역 대상 가변값. 고정 문구는 templates_ja
 
 
@@ -42,7 +30,7 @@ def with_translation(ko: str, translated: str | None) -> str:
 
 
 def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | None = None, translated: dict[str, str] | None = None) -> ClinicCard:
-    """안심 정보 여섯 가지를 항상 같은 순서로: 이름, 주소, 진료과목, 전문의 수, 유치기관 등록, 개설일.
+    """안심 정보 다섯 가지를 항상 같은 순서로: 이름, 주소, 주 진료과목, 유치기관 등록, 개설일 (D24, ML 응답 기준).
 
     자료가 없으면 줄을 빼지 않고 '공식 자료에 없음'으로 보여 준다. 무엇을 확인하지 못했는지도 정보이기 때문.
     """
@@ -52,8 +40,7 @@ def confirmed_card(r: ClinicRecord, ad_name: str | None = None, today: date | No
     facts = [
         Fact(label=ja.FACT_NAME, value=f"{ja.AD_LABEL}：{ad_name} → {ja.OFFICIAL_LABEL}：{name}" if ad_name else name, source=ja.SOURCE_NAME),
         Fact(label=ja.FACT_ADDRESS, value=with_translation(r.address, t.get("address")), source=ja.SOURCE_HOSPITAL),
-        Fact(label=ja.FACT_DEPARTMENTS, value="、".join(dept_ja(d) for d in r.departments) or ja.NO_INFO, source=ja.SOURCE_DEPARTMENTS),
-        Fact(label=ja.FACT_SPECIALISTS, value=specialists_value(r.specialists) or ja.NO_INFO, source=ja.SOURCE_DEPARTMENTS),
+        Fact(label=ja.FACT_DEPARTMENTS, value=dept_ja(r.departments[0]) if r.departments else ja.NO_INFO, source=ja.SOURCE_HOSPITAL),
         Fact(label=ja.FACT_REGISTERED, value=ja.REGISTERED_YES if r.is_registered else ja.REGISTERED_UNKNOWN, source=ja.SOURCE_REGISTERED),
         Fact(label=ja.FACT_OPENED, value=opened, source=ja.SOURCE_HOSPITAL),
     ]

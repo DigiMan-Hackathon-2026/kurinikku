@@ -40,7 +40,7 @@ def test_match_finds_exact_name_first_with_joined_record(ml):
     top = m.candidates[0]
     assert top.p == 1.0 and top.record.name == "제이케이성형외과의원"
     r = top.record
-    assert r.departments == ["성형외과", "피부과"] and r.specialists == {"성형외과": 2, "피부과": 0}
+    assert r.departments == ["성형외과"]  # 주 진료과목 하나만
     assert (r.surgery_rooms, r.inpatient_beds, r.opened_on, r.ref_date) == (2, 4, date(2019, 3, 2), date(2026, 9, 1))
     assert r.is_registered is True and m.match_source == "code"
 
@@ -77,3 +77,18 @@ def test_same_name_branches_are_candidates_until_region_picks_one(ml):
     assert all(c.p < CONFIRM for c in ml.match_clinic("연세의원", None, None).candidates)
     top = ml.match_clinic("연세의원", "마포", None).candidates[0]
     assert top.id == "C" and top.p >= CONFIRM
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "specialists", "dept"),
+    [
+        ("제이케이성형외과의원", "의원", {}, "성형외과"),  # 이름에 '성형'
+        ("데이뷰의원", "의원", {"성형외과": 1}, "성형외과"),  # 성형외과만 전문의
+        ("데이뷰의원", "의원", {"성형외과": 1, "피부과": 1}, "피부과"),  # 둘 다면 피부과 (ML 규칙)
+        ("루미인피부과의원", "의원", {}, "피부과"),
+        ("연세의원", "의원", {"가정의학과": 1, "피부과": 0}, "일반의"),  # 의원은 두 과가 아니면 일반의
+        ("서울병원", "병원", {"내과": 3, "외과": 1}, "내과"),  # ML 명단 밖: 전문의가 가장 많은 과
+    ],
+)
+def test_main_department_follows_the_model_rule(name, kind, specialists, dept):
+    assert fb.main_dept(name, kind, specialists) == dept

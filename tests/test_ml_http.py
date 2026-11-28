@@ -11,7 +11,7 @@ class FakeIndex:
         self.known, self.fallback_calls = set(known), []
 
     def get_clinic(self, clinic_id):
-        return record(clinic_id, "우리명단의원", specialists={"피부과": 2}) if clinic_id in self.known else None
+        return record(clinic_id, "우리명단의원") if clinic_id in self.known else None
 
     def match_clinic(self, name, region, station, name_ko=None, region_ko=None):
         self.fallback_calls.append((name, name_ko, region_ko))
@@ -47,7 +47,7 @@ def test_sends_original_text_and_area_and_follows_verdict():
 def test_card_records_come_from_the_model_response_only():
     ml, _, _ = client({"card_code": "candidates", "prob": 0.7, "candidates": [row("K1"), row("M2", foreign_patient_registered="확인필요")]})
     known, unknown = (c.record for c in ml.match_clinic("x", None, None).candidates)
-    assert known.name == "K1의원" and known.specialists == {} and known.is_registered is True  # 우리 명단에 있어도 ML 값
+    assert known.name == "K1의원" and known.is_registered is True  # 우리 명단에 있어도 ML 값
     assert unknown.ref_date == ML_REF_DATE and unknown.opened_on == date(2020, 1, 2)
     assert unknown.departments == ["피부과"] and unknown.is_registered is None
 

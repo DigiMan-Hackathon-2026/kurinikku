@@ -442,14 +442,6 @@
             "type": "array",
             "title": "Departments"
           },
-          "specialists": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Specialists",
-            "default": {}
-          },
           "opened_on": {
             "anyOf": [
               {
