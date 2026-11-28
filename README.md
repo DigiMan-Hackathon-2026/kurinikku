@@ -59,7 +59,7 @@ uv run pytest
 ML 서버까지 함께 띄우려면 Docker를 씁니다. ML 이미지는 비공개 Hugging Face 저장소를 받으므로 먼저 `hf auth login`이 필요합니다.
 
 ```bash
-docker compose up --build               # clinic: 127.0.0.1:8000, ML: compose 내부망
+docker compose up --build               # clinic: 127.0.0.1:8000, ML: 127.0.0.1:8101
 ```
 
 ## HTTP API
@@ -74,14 +74,19 @@ docker compose up --build               # clinic: 127.0.0.1:8000, ML: compose �
 - 판정 결과는 항상 **200** + `ClinicResult`입니다. 메인은 `status`만 보고 분기하면 됩니다.
 - Node 타입: `npx openapi-typescript docs/openapi.json -o clinic.d.ts`
 
+## LINE 클라이언트(line-agent) 연동
+
+[line-agent](https://github.com/DigiMan-Hackathon-2026/line-agent)는 OCR 글자를 `identify-reading`으로 보내고, 같은 ML 서버(`127.0.0.1:8101`)를 폴백으로 직접 부릅니다. 확인 카드는 응답의 `card`를, 후보는 버튼과 `/v1/clinic/select`를 쓰는 것을 권장합니다.
+
 ## 설정
 
 | 환경 변수 | 기본값 | 설명 |
 |---|---|---|
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | | VLM(사진 읽기) |
 | `OPENROUTER_LLM_MODEL` | `OPENROUTER_MODEL` | 번역·한글화 LLM. 권장 `anthropic/claude-haiku-5.5` |
-| `CLINIC_ML_URL` | | ML 서버 주소. 없으면 SQLite 폴백만 씁니다 |
+| `CLINIC_ML_URL` | | ML 서버 주소(compose는 `http://ml:8101`). 없으면 SQLite 폴백만 씁니다. 한글 이름 변환 LLM은 폴백으로 갈 때만 부릅니다 |
 | `CLINIC_LLM_RERANK` | `false` | `true`면 '후보' 버튼 순서를 LLM이 다시 정합니다(약 9~10초 추가) |
+| `CLINIC_LLM_TRANSLATE` | `true` | `false`면 카드의 이름·주소 번역을 끕니다(한국어 원문만, 약 2~3초 절약) |
 | `CLINIC_VLM_TIMEOUT` | `3` | 초. 현재 VLM은 20~30초가 필요합니다 |
 | `CLINIC_LLM_TIMEOUT`, `CLINIC_ML_TIMEOUT` | `10`, `3` | 초 |
 | `CLINIC_DB` | `data/clinics.db` | SQLite 명단 |
@@ -110,7 +115,7 @@ src/kurinikku/
   llm.py          번역·한글화·재정렬 LLM
   card.py         안심 정보 카드 조립
   templates_ja.py 카드 일본어 고정 문구
-ml/Dockerfile     ML 서버 이미지(chikumyeon-matching v1.2.0 고정, amd64)
+ml/Dockerfile     ML 서버 이미지(chikumyeon-matching v1.2.0 고정, amd64, 포트 8101)
 compose.yml       clinic + ML 로컬 실행
 ```
 
