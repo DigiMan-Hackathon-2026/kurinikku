@@ -141,9 +141,11 @@ class SqliteMl:
         self._db.row_factory = sqlite3.Row
         self._ref_date = date.fromisoformat(self._db.execute("select value from meta where key='ref_date'").fetchone()[0])
 
-    def match_clinic(self, name: str, region: str | None, station: str | None) -> MatchResult:
-        # ponytail: station은 쓰지 않는다. 역-주소 데이터가 없어서. 필요하면 서울시 병의원 위치 정보의 간이약도를 붙인다.
-        q = normalize(name)
+    def match_clinic(
+        self, name: str, region: str | None, station: str | None, name_ko: str | None = None, region_ko: str | None = None
+    ) -> MatchResult:
+        # 명단이 한국어라 한글 표기를 먼저 쓴다. ponytail: station은 쓰지 않는다(역-주소 데이터 없음). ML 모델이 역 좌표를 다룬다.
+        q, region = normalize(name_ko or name), region_ko or region
         rows = self._search(q) if q else []
         scored = sorted(((score(q, r["name_norm"], region, r["district"], r["dong"]), r) for r in rows), key=lambda x: x[0], reverse=True)
         if sum(p >= THRESHOLDS.confirm for p, _ in scored) > 1:  # 같은 이름 지점이 여럿이면 어느 곳인지 묻는다

@@ -19,12 +19,13 @@ def record(id: str = "C1", name: str = "데이뷰의원", is_registered: bool | 
     )
 
 
-def match(*ps: float, confirm: float = 0.93) -> MatchResult:
+def match(*ps: float, confirm: float = 0.93, verdict=None) -> MatchResult:
     return MatchResult(
         candidates=[MatchCandidate(id=f"C{i}", p=p, record=record(f"C{i}", f"의원{i}")) for i, p in enumerate(ps, 1)],
         match_source="model",
         thresholds=Thresholds(confirm=confirm),
         model_version="fake",
+        verdict=verdict,
     )
 
 
@@ -36,8 +37,9 @@ class FakeMl:
         self.records = records or {}
         self.calls: list[tuple] = []
 
-    def match_clinic(self, name, region, station):
+    def match_clinic(self, name, region, station, name_ko=None, region_ko=None):
         self.calls.append(("match_clinic", name, region, station))
+        self.korean = (name_ko, region_ko)
         return self.result
 
     def get_clinic(self, clinic_id):

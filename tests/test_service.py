@@ -1,6 +1,7 @@
 import asyncio
 
 from kurinikku import ClinicService, ClinicStatus
+from kurinikku import templates_ja as ja
 from kurinikku.contracts import AdReading
 from fakes import FakeMl, match, record
 
@@ -112,18 +113,19 @@ def test_select_unknown_id_is_not_found():
 # LLM 단계
 
 
-def test_korean_name_is_used_for_search_when_reading_lacks_it():
+def test_original_and_korean_names_both_reach_ml():
     llm = FakeLlm(korean=("데이뷰의원", "강남"))
     svc, ml = service(llm=llm)
     run(svc.identify_from_image(b"img"))
-    assert ml.calls[0] == ("match_clinic", "데이뷰의원", "강남", None)
+    assert ml.calls[0] == ("match_clinic", "デイビュークリニック", "江南", None)  # 원문은 그대로 (ML 모델용)
+    assert ml.korean == ("데이뷰의원", "강남")  # 한글 표기는 따로 (SQLite 폴백용)
 
 
 def test_reading_with_korean_name_skips_koreanizer():
     llm = FakeLlm()
     svc, ml = service(reading=READING.model_copy(update={"name_ko": "데이뷰"}), llm=llm)
     run(svc.identify_from_image(b"img"))
-    assert "to_korean" not in llm.calls and ml.calls[0][1] == "데이뷰"
+    assert "to_korean" not in llm.calls and ml.korean[0] == "데이뷰"
 
 
 def test_llm_disagreeing_with_top_score_downgrades_confirmed_to_candidates():
@@ -163,3 +165,33 @@ def test_from_env_builds_reading_only_service_without_llm(monkeypatch):
     svc = ClinicService.from_env(with_reader=False)
     assert run(svc.identify_from_reading(READING)).status is ClinicStatus.NOT_FOUND  # 빈 FakeMl, ERROR가 아니면 배선 OK
     assert run(svc.identify_from_image(b"img")).status is ClinicStatus.ERROR  # reader 없음
+
+
+# ML 모델 판정(verdict)
+
+
+def test_model_verdict_is_followed_instead_of_rethresholding():
+    svc, _ = service(ml=FakeMl(match(0.6, verdict="confirm")))  # p가 낮아도 모델이 확인이면 확인
+    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CONFIRMED
+    svc, _ = service(ml=FakeMl(match(0.99, verdict="candidates")))  # 막는 규칙에 걸려 후보면 p가 높아도 후보
+    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CANDIDATES
+    svc, _ = service(ml=FakeMl(match(0.99, verdict="ask")))
+    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.NOT_FOUND
+
+
+def test_model_order_is_kept_even_when_scores_disagree():
+    svc, _ = service(ml=FakeMl(match(0.3, 0.9, verdict="candidates")))
+    assert [c.id for c in run(svc.identify_from_image(b"img")).candidates] == ["C1", "C2"]
+
+
+def test_brand_confirm_asks_for_the_branch_with_up_to_12_buttons_and_no_rerank():
+    llm = FakeLlm(order=["C14"])
+    svc, _ = service(ml=FakeMl(match(*[0.97] * 14, verdict="brand_confirm")), llm=llm)
+    r = run(svc.identify_from_image(b"img"))
+    assert r.status is ClinicStatus.CANDIDATES and r.question == ja.BRANCH_QUESTION
+    assert [c.id for c in r.candidates] == [f"C{i}" for i in range(1, 13)] and "rerank" not in llm.calls
+
+
+def test_llm_disagreement_still_downgrades_a_model_confirm():
+    svc, _ = service(ml=FakeMl(match(0.97, 0.4, verdict="confirm")), llm=FakeLlm(order=["C2", "C1"]))
+    assert run(svc.identify_from_image(b"img")).status is ClinicStatus.CANDIDATES

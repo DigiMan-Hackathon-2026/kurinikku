@@ -38,14 +38,24 @@ class Thresholds(BaseModel):
     candidate: float = Field(default=0.5, ge=0, le=1)  # 이 미만은 확인하지 못함
 
 
+Verdict = Literal["confirm", "brand_confirm", "candidates", "ask"]
+
+
 class MatchResult(BaseModel):
-    candidates: list[MatchCandidate]  # p 내림차순
+    candidates: list[MatchCandidate]  # verdict가 있으면 모델이 정한 순서, 없으면 p 내림차순
     match_source: Literal["code", "model"]
     thresholds: Thresholds
     model_version: str
+    # 모델이 직접 내린 판정(chikumyeon-matching). 있으면 gate는 p로 다시 판정하지 않는다. None이면 p로 판정(SQLite 폴백).
+    # brand_confirm: 체인은 확실하고 지점은 모름 → candidates에 그 체인의 지점들이 온다.
+    verdict: Verdict | None = None
 
 
 class MlClient(Protocol):
-    def match_clinic(self, name: str, region: str | None, station: str | None) -> MatchResult: ...
+    def match_clinic(
+        self, name: str, region: str | None, station: str | None, name_ko: str | None = None, region_ko: str | None = None
+    ) -> MatchResult:
+        """name·region은 광고에 적힌 원문(일본어 그대로), name_ko·region_ko는 한글 표기. 구현이 필요한 쪽을 쓴다."""
+        ...
 
     def get_clinic(self, clinic_id: str) -> ClinicRecord | None: ...

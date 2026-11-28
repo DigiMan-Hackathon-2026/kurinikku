@@ -87,7 +87,7 @@ class ClinicService:
         reading = await self._koreanize(reading)
         try:
             match = await asyncio.to_thread(
-                self._ml.match_clinic, reading.name_ko or ad_name, reading.region_ko or reading.region_hint, reading.station_hint
+                self._ml.match_clinic, ad_name, reading.region_hint, reading.station_hint, reading.name_ko, reading.region_ko
             )
         except Exception:
             log.exception("clinic 매칭 실패")
@@ -97,7 +97,8 @@ class ClinicService:
         if status is ClinicStatus.CONFIRMED:
             return await self._confirmed(picked[0].record, ad_name, lang)
         if status is ClinicStatus.CANDIDATES:
-            return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=ja.CANDIDATE_QUESTION)
+            question = ja.BRANCH_QUESTION if match.verdict == "brand_confirm" else ja.CANDIDATE_QUESTION
+            return ClinicResult(status=status, ad_name=ad_name, candidates=candidate_buttons(picked), question=question)
         return ClinicResult(status=status, ad_name=ad_name, card=not_found_card())
 
     async def select(self, candidate_id: str, ad_name: str | None = None, lang: Lang = "ja") -> ClinicResult:
@@ -129,8 +130,12 @@ class ClinicService:
         return reading.model_copy(update={"name_ko": name_ko, "region_ko": reading.region_ko or region_ko})
 
     async def _rerank(self, reading: AdReading, match: MatchResult) -> list[str] | None:
-        top = sorted(match.candidates, key=lambda c: c.p, reverse=True)[:RERANK_K]
-        if self._ranker is None or len(top) < 2 or top[0].p < match.thresholds.candidate:  # 없음 판정이면 부를 이유 없음
+        status, _ = gate(match)
+        # 없음이면 부를 이유가 없고, 브랜드 확인은 지점 고르기라 광고만으로 순서를 정할 수 없다
+        if self._ranker is None or status is ClinicStatus.NOT_FOUND or match.verdict == "brand_confirm":
+            return None
+        top = (match.candidates if match.verdict else sorted(match.candidates, key=lambda c: c.p, reverse=True))[:RERANK_K]
+        if len(top) < 2:
             return None
         try:
             return await asyncio.to_thread(self._ranker.rerank, reading, top)
