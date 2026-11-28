@@ -408,7 +408,9 @@ ML 서버 오류나 타임아웃(`CLINIC_ML_TIMEOUT`, 기본 3초)이면 경고 
 - 지점을 밝히지 않은 체인(Abijou, YOU&ME)은 '브랜드 확인'이 아니라 '후보'로 나왔습니다.
 - 재정렬은 D7대로 유지합니다(확인을 낮추는 안전장치이고 1위 정답을 높임). 9초를 줄여야 하면 ML 판정이 '후보'일 때만 재정렬하는 방식을 검토합니다.
 
-## 10. 확인 절차: 목록 대신 1위 확인 (2026-11-28, decision.md D23)
+## 10. ~~확인 절차: 목록 대신 1위 확인~~ (2026-11-28, D23 → D25로 대체)
+
+> 아래는 D23 당시의 기록입니다. 현재 흐름은 11장을 보세요.
 
 후보 목록을 보여 주던 방식을 바꿨습니다. 이제 사용자가 '이 클리닉이 맞다'고 명시적으로 동의해야 카드가 나갑니다. 단, ML이 '확인'이면 카드를 바로 보여 줍니다.
 
@@ -469,3 +471,17 @@ r = await post("/v1/clinic/reject", { reading: session.clinic.reading, rejected_
 
 - 카드는 다섯 항목입니다(D24). 진료과목은 주 과목 하나라 피부 시술을 하는 일반의 의원은 「一般医」로 보입니다.
 - `docs/openapi.json`이 바뀌었습니다(`/reject` 추가, `select`가 `ad_name` 대신 `reading`을 받음). Node 타입을 다시 생성해야 합니다.
+
+## 11. ML card 값대로 응답 (2026-11-28, decision.md D25)
+
+| ML card | `status` | 메인(Node)이 할 일 |
+|---|---|---|
+| 확인 | `confirmed` | `card`로 안심 정보 카드 |
+| 브랜드 확인 | `candidates` | `question`(「どちらの店舗ですか？」)과 지점 버튼(최대 12개) |
+| 후보 | `candidates` | `question`(「どちらのクリニックですか？」)과 버튼 3개 |
+| 되묻기 | `not_found` | `card`(「確認できませんでした」)와 `question`(다시 찍기·직접 입력 안내) |
+
+- 버튼을 누르면 `POST /v1/clinic/select {candidate_id, reading}`. `reading`은 직전 `candidates` 응답의 값을 그대로 보냅니다(카드를 같은 ML 행으로 만들기 위해서).
+- 직접 입력은 `POST /v1/clinic/identify-reading {"clinic_name": "<입력한 이름>"}`으로 부르면 됩니다.
+- `CLINIC_LLM_RERANK=true`면 '후보' 버튼 순서를 LLM이 다시 정합니다(약 9~10초 추가). 기본은 끔입니다.
+- ML 서버가 응답하지 않을 때만 SQLite 폴백이 같은 표(점수 기준)로 답합니다.
